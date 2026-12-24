@@ -1,0 +1,24 @@
+name: Publicar site
+on:
+  push:
+    branches: [main]
+    paths: ["apps/mobile/**", "packages/**", "package-lock.json", ".github/workflows/site.yml"]
+  workflow_dispatch:
+permissions: { contents: read, pages: write, id-token: write }
+concurrency: { group: site, cancel-in-progress: true }
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: { name: github-pages, url: "${{ steps.pages.outputs.page_url }}" }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run web:build
+        env: { EXPO_PUBLIC_API_URL: "${{ vars.API_URL }}" }
+      - uses: actions/upload-pages-artifact@v4
+        with: { path: apps/mobile/dist, include-hidden-files: true }
+      - id: pages
+        uses: actions/deploy-pages@v4

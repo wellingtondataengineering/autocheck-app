@@ -1,0 +1,16 @@
+name: Conferir compilação iOS
+on: { workflow_dispatch: }
+permissions: { contents: read }
+jobs:
+  simulador:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npx expo prebuild --platform ios
+        working-directory: apps/mobile
+      - run: xcodebuild -workspace ios/*.xcworkspace -scheme AutoCheck -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO -quiet build
+        working-directory: apps/mobile

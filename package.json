@@ -1,0 +1,14 @@
+{
+  "name": "autocheck",
+  "private": true,
+  "version": "1.0.0",
+  "engines": { "node": ">=22" },
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "api": "npm run dev -w @autocheck/api",
+    "app": "npm run start -w @autocheck/mobile",
+    "web:build": "npm run build:web -w @autocheck/mobile"
+  }
+}

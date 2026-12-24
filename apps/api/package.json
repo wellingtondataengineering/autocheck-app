@@ -1,0 +1,28 @@
+{
+  "name": "@autocheck/api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "node dist/main.js",
+    "build": "esbuild src/main.ts --bundle --platform=node --format=esm --target=node22 --packages=external --alias:@autocheck/core=../../packages/core/src/index.ts --outfile=dist/main.js",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@autocheck/core": "*",
+    "@electric-sql/pglite": "^0.6.4",
+    "@nestjs/common": "^12.7.6",
+    "@nestjs/core": "^12.7.6",
+    "@nestjs/platform-express": "^12.7.6",
+    "@noble/hashes": "^2.0.0",
+    "express": "^5.0.0",
+    "helmet": "^8.0.0",
+    "pg": "^8.13.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": { "@types/express": "^5.0.0", "@types/node": "^24.0.0", "@types/pg": "^8.11.0", "esbuild": "*", "tsx": "^4.19.0", "typescript": "~6.0.3", "vitest": "^5.1.2" }
+}

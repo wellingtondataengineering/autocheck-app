@@ -1,0 +1,28 @@
+name: Gerar APK de teste
+on:
+  workflow_dispatch:
+  push: { tags: ["v*"] }
+permissions: { contents: write }
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - run: npm ci
+      - run: npx expo prebuild --platform android --no-install
+        working-directory: apps/mobile
+      - name: Compilar (assinatura de teste, não serve para a Play Store)
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+        working-directory: apps/mobile/android
+        env: { EXPO_PUBLIC_API_URL: "${{ vars.API_URL }}" }
+      - run: mv apps/mobile/android/app/build/outputs/apk/release/app-release.apk AutoCheck-teste.apk
+      - uses: actions/upload-artifact@v5
+        with: { name: AutoCheck-teste, path: AutoCheck-teste.apk }
+      - if: startsWith(github.ref, 'refs/tags/')
+        run: gh release create "$GITHUB_REF_NAME" AutoCheck-teste.apk --title "AutoCheck $GITHUB_REF_NAME (teste)" --notes "Versão de teste para Android. Mensagens e pagamentos são simulados e os dados ficam só no aparelho."
+        env: { GH_TOKEN: "${{ github.token }}" }

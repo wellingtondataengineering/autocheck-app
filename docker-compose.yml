@@ -1,0 +1,16 @@
+# Ambiente de desenvolvimento: API em http://localhost:3333
+services:
+  banco:
+    image: postgres:17-alpine
+    environment: { POSTGRES_PASSWORD: somente-local, POSTGRES_DB: autocheck }
+    volumes: [banco:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD", "pg_isready"], interval: 3s, retries: 20 }
+  api:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    depends_on: { banco: { condition: service_healthy } }
+    environment:
+      DATABASE_URL: postgres://postgres:somente-local@banco:5432/autocheck
+      CORS_ORIGINS: http://localhost:8081
+    ports: ["127.0.0.1:3333:3333"]
+    volumes: [fotos:/dados]
+volumes: { banco: {}, fotos: {} }

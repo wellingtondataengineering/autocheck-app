@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "name": "AutoCheck",
+    "slug": "autocheck-app",
+    "version": "1.0.0",
+    "scheme": "autocheck",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
+    "ios": {
+      "bundleIdentifier": "br.com.autocheck.app",
+      "supportsTablet": false,
+      "infoPlist": { "ITSAppUsesNonExemptEncryption": false, "CFBundleDevelopmentRegion": "pt-BR" }
+    },
+    "android": {
+      "package": "br.com.autocheck.app",
+      "versionCode": 1,
+      "allowBackup": false,
+      "adaptiveIcon": { "foregroundImage": "./assets/icon-foreground.png", "backgroundColor": "#2e64ea" },
+      "blockedPermissions": ["android.permission.RECORD_AUDIO"]
+    },
+    "web": { "output": "single", "bundler": "metro", "favicon": "./assets/favicon.png", "name": "AutoCheck", "lang": "pt-BR", "themeColor": "#f6f9fc" },
+    "experiments": { "baseUrl": "/autocheck-app" },
+    "plugins": [
+      "expo-router", "expo-status-bar", "expo-font", "expo-image", "expo-sqlite", "expo-sharing",
+      ["expo-splash-screen", { "image": "./assets/splash.png", "imageWidth": 120, "backgroundColor": "#f6f9fc" }],
+      ["expo-secure-store", { "faceIDPermission": "Usamos o Face ID para proteger o acesso à sua conta." }],
+      ["expo-local-authentication", { "faceIDPermission": "Usamos o Face ID para proteger o acesso à sua conta." }],
+      ["expo-image-picker", { "cameraPermission": "Usamos a câmera para registrar as fotos da inspeção.", "photosPermission": "Usamos suas fotos só para você enviar os documentos do cadastro.", "microphonePermission": false }],
+      ["expo-location", { "locationWhenInUsePermission": "Usamos a localização para registrar onde as fotos da inspeção foram tiradas." }]
+    ]
+  }
+}

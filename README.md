@@ -9,7 +9,7 @@ No link, mensagens e pagamentos são simulados e os dados ficam só no navegador
 ## Como testar em 5 minutos
 
 1. **Entrar na minha conta → Testar com conta de exemplo → Compradora.** Já existe um laudo pronto. Peça outra inspeção, responda o convite do vendedor e simule o pagamento. Depois, o botão **Continuar como avaliador** leva o mesmo pedido pelos outros papéis, sem sair da conta.
-2. **Minha conta → Sair.** Entre como **Avaliador.** Aceite o pedido, preencha os 8 grupos com fotos e envie o laudo.
+2. **Conta → Sair.** Entre como **Avaliador.** Aceite o pedido, preencha os 8 grupos com fotos e envie o laudo.
 3. **Sair.** Entre como **Coordenação.** Valide o laudo ou peça ajuste.
 4. **Volte como Compradora.** Aceite ou conteste. O repasse aparece em Ganhos, na conta do avaliador.
 

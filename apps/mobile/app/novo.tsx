@@ -1,14 +1,16 @@
 import { PRICE, brl, newOrder, onlyDigits, type Period } from '@autocheck/core';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
+import { useStepBack } from '../src/lib/back';
 import { useAct } from '../src/lib/hooks';
 import { kv } from '../src/lib/storage';
 import { useSession } from '../src/lib/session';
-import { Bullet, Button, Card, Check, Chips, Field, Link, Notice, Row, Screen, T, useUI } from '../src/ui/kit';
+import { Bullet, Button, Card, Check, Chips, Field, Group, Link, Notice, Progress, Row, Screen, T, useUI } from '../src/ui/kit';
 import { useTheme } from '../src/ui/theme';
-import { VisitPicker, visitOk } from '../src/ui/visit';
+import { VisitPicker, visitLabel, visitOk } from '../src/ui/visit';
 const KEY = 'novo-pedido';
+const STEPS = [{ title: 'o carro', keys: ['name', 'model', 'year', 'km', 'askingCents', 'plate', 'adUrl'] }, { title: 'a visita', keys: ['district', 'visitDate', 'period'] }, { title: 'conferir e pedir', keys: ['terms'] }];
 const empty = { name: '', model: '', year: '', km: '', asking: '', plate: '', adUrl: '', district: '', city: 'São Paulo' as 'São Paulo' | 'Outra cidade', other: '', date: '', period: null as Period | null, history: false, terms: false };
 /** O pedido começado fica guardado no aparelho até ser criado ou a pessoa sair da conta. */
 function saved(): typeof empty | null {
@@ -19,32 +21,51 @@ export default function NewOrder() {
   const [old, setOld] = useState(saved), [f, setF] = useState(() => old ?? { ...empty, name: me?.name ?? '' });
   const started = [f.model, f.year, f.km, f.asking, f.plate, f.adUrl, f.district, f.other, f.date].some(Boolean) || f.history;
   useEffect(() => { if (started) kv.set(KEY, JSON.stringify(f)); else kv.del(KEY); }, [f, started]);
-  const reset = () => { setF({ ...empty, name: me?.name ?? '' }); setTouched({}); setAll(false); setOld(null); };
-  const [touched, setTouched] = useState<Record<string, boolean>>({}), [all, setAll] = useState(false);
+  const reset = () => { setF({ ...empty, name: me?.name ?? '' }); setTouched({}); setTried(0); setMore(false); setOld(null); };
+  const [touched, setTouched] = useState<Record<string, boolean>>({}), [tried, setTried] = useState(0), [tick, setTick] = useState(0), [step, setStep] = useState(0);
+  const [more, setMore] = useState(() => !!(f.asking || f.plate || f.adUrl));
   const set = (k: keyof typeof f, v: unknown) => setF((x) => ({ ...x, [k]: v }));
   const create = useAct('orders.create'), wait = useAct('waitlist.join', 'Você está na lista. Avisamos quando chegarmos aí.');
   const num = (v: string) => (v ? Number(onlyDigits(v)) : undefined);
   const data = { name: me?.name ?? f.name, model: f.model, year: num(f.year), km: num(f.km), askingCents: f.asking ? num(f.asking)! * 100 : null, plate: f.plate, adUrl: f.adUrl, district: f.district, visitDate: f.date || undefined, period: f.period ?? undefined, history: f.history, terms: f.terms || !!me?.termsOk };
   const p = newOrder.safeParse(data), errs: Record<string, string> = {};
   if (!p.success) for (const i of p.error.issues) errs[String(i.path[0])] ??= i.message;
-  const er = (k: string) => (all || touched[k] ? errs[k] : undefined), blur = (k: string) => ({ onBlur: () => setTouched((t) => ({ ...t, [k]: true })), error: er(k) });
-  const away = f.city === 'Outra cidade';
-  const send = async () => { setAll(true); if (!p.success) return toast(p.error.issues[0]!.message, 'crit'); const o = await create.mutateAsync(p.data as never).catch(() => null); if (o) { kv.del(KEY); r.replace(`/pedido?id=${o.id}`); } };
-  return <Screen back="/pedidos" title="Pedir inspeção" footer={away ? <Button title="Entrar na lista de espera" busy={wait.isPending} disabled={f.other.trim().length < 2 || wait.isSuccess} onPress={() => wait.mutate({ phone: me!.phone, city: f.other })} /> :
-    <>{all && !p.success ? <T v="small" center color={c.crit}>Falta corrigir {Object.keys(errs).length} {Object.keys(errs).length === 1 ? 'campo' : 'campos'}.</T> : null}<Button title="Criar pedido" busy={create.isPending} onPress={send} /></>}>
-    {old ? <Notice tone="main"><T>Guardamos o que você já tinha preenchido.</T><Link title="Começar de novo" onPress={reset} /></Notice> : null}
-    <Chips label="Cidade onde o carro está" options={['São Paulo', 'Outra cidade'] as const} value={f.city} onChange={(v) => set('city', v)} />
-    {away ? <><Notice tone="main" title="Ainda não atendemos sua cidade">Começamos por São Paulo. Entre na lista e avisamos quando chegarmos aí.</Notice><Field label="Qual cidade?" value={f.other} onChangeText={(v) => set('other', v)} /></> : <>
-      {me?.name ? null : <Field label="Seu nome" value={f.name} onChangeText={(v) => set('name', v)} placeholder="Nome e sobrenome" autoComplete="name" {...blur('name')} />}
-      <Field label="Marca e modelo do carro" value={f.model} onChangeText={(v) => set('model', v)} placeholder="Ex.: Honda Civic EXL" {...blur('model')} />
-      <View style={{ flexDirection: 'row', gap: 12 }}><View style={{ flex: 1 }}><Field label="Ano" value={f.year} onChangeText={(v) => set('year', onlyDigits(v).slice(0, 4))} placeholder="2016" keyboardType="number-pad" {...blur('year')} /></View><View style={{ flex: 1 }}><Field label="Quilometragem" value={f.km && Number(f.km).toLocaleString('pt-BR')} onChangeText={(v) => set('km', onlyDigits(v).slice(0, 7))} placeholder="88.000" keyboardType="number-pad" {...blur('km')} /></View></View>
+  const er = (k: string) => (tried > step || touched[k] ? errs[k] : undefined), blur = (k: string) => ({ onBlur: () => setTouched((t) => ({ ...t, [k]: true })), error: er(k) });
+  const away = f.city === 'Outra cidade', bad = STEPS[step]!.keys.filter((k) => errs[k]).length;
+  const back = useCallback(() => setStep((x) => Math.max(0, x - 1)), []);
+  useStepBack(step > 0, back);
+  const next = async () => {
+    setTried((x) => Math.max(x, step + 1));
+    if (bad) return setTick((x) => x + 1);
+    if (step < STEPS.length - 1) return setStep(step + 1);
+    if (!p.success) return toast(p.error.issues[0]!.message, 'crit');
+    const o = await create.mutateAsync(p.data as never).catch(() => null);
+    if (o) { kv.del(KEY); r.replace(`/pedido?id=${o.id}`); }
+  };
+  const Edit = ({ to, what }: { to: number; what: string }) => <Link title={`Alterar ${what}`} onPress={() => setStep(to)} />;
+  return <Screen key={step} back={step ? back : '/pedidos'} title="Pedir inspeção" errorTick={tick} footer={away && !step ? <Button title="Entrar na lista de espera" busy={wait.isPending} disabled={f.other.trim().length < 2 || wait.isSuccess} onPress={() => wait.mutate({ phone: me!.phone, city: f.other })} /> :
+    <>{tried > step && bad ? <T v="small" center color={c.crit}>Falta corrigir {bad} {bad === 1 ? 'campo' : 'campos'}.</T> : null}<Button title={step < 2 ? 'Continuar' : 'Criar pedido'} busy={create.isPending} onPress={() => void next()} /></>}>
+    {away && !step ? null : <Progress at={step + 1} of={STEPS.length} title={STEPS[step]!.title} />}
+    {step === 0 ? <>
+      {old ? <Notice tone="main"><T>Guardamos o que você já tinha preenchido.</T><Link title="Começar de novo" onPress={reset} /></Notice> : null}
+      <Chips label="Cidade onde o carro está" options={['São Paulo', 'Outra cidade'] as const} value={f.city} onChange={(v) => set('city', v)} />
+      {away ? <><Notice tone="main" title="Ainda não atendemos sua cidade">Começamos por São Paulo. Entre na lista e avisamos quando chegarmos aí.</Notice><Field label="Qual cidade?" value={f.other} onChangeText={(v) => set('other', v)} /></> : <>
+        {me?.name ? null : <Field label="Seu nome" value={f.name} onChangeText={(v) => set('name', v)} placeholder="Nome e sobrenome" autoComplete="name" {...blur('name')} />}
+        <Field label="Marca e modelo do carro" value={f.model} onChangeText={(v) => set('model', v)} placeholder="Ex.: Honda Civic EXL" {...blur('model')} />
+        <View style={{ flexDirection: 'row', gap: 12 }}><View style={{ flex: 1 }}><Field label="Ano" value={f.year} onChangeText={(v) => set('year', onlyDigits(v).slice(0, 4))} placeholder="2016" keyboardType="number-pad" {...blur('year')} /></View><View style={{ flex: 1 }}><Field label="Quilometragem" value={f.km && Number(f.km).toLocaleString('pt-BR')} onChangeText={(v) => set('km', onlyDigits(v).slice(0, 7))} placeholder="88.000" keyboardType="number-pad" {...blur('km')} /></View></View>
+        {more ? <Card title="Opcional: ajuda o avaliador a se preparar"><Field label="Preço anunciado (R$)" value={f.asking && Number(f.asking).toLocaleString('pt-BR')} onChangeText={(v) => set('asking', onlyDigits(v).slice(0, 8))} placeholder="82.900" keyboardType="number-pad" {...blur('askingCents')} />
+          <Field label="Placa" value={f.plate} onChangeText={(v) => set('plate', v.toUpperCase())} autoCapitalize="characters" maxLength={8} placeholder="ABC1D23" {...blur('plate')} /><Field label="Link do anúncio" value={f.adUrl} onChangeText={(v) => set('adUrl', v)} autoCapitalize="none" keyboardType="url" placeholder="https://" {...blur('adUrl')} /></Card>
+          : <Link title="Adicionar preço, placa ou link do anúncio (opcional)" onPress={() => setMore(true)} />}</>}</> : null}
+    {step === 1 ? <>
       <Field label="Bairro onde o carro está" value={f.district} onChangeText={(v) => set('district', v)} placeholder="Ex.: Pinheiros" {...blur('district')} />
-      <VisitPicker date={f.date} period={f.period} onChange={(date, period) => setF((x) => ({ ...x, date, period }))} />{er('visitDate') || er('period') ? <T v="small" color={c.crit}>{er('visitDate') ?? er('period')}</T> : null}
-      <Card title="Opcional: ajuda o avaliador a se preparar"><Field label="Preço anunciado (R$)" value={f.asking && Number(f.asking).toLocaleString('pt-BR')} onChangeText={(v) => set('asking', onlyDigits(v).slice(0, 8))} placeholder="82.900" keyboardType="number-pad" {...blur('askingCents')} />
-        <Field label="Placa" value={f.plate} onChangeText={(v) => set('plate', v.toUpperCase())} autoCapitalize="characters" maxLength={8} placeholder="ABC1D23" {...blur('plate')} /><Field label="Link do anúncio" value={f.adUrl} onChangeText={(v) => set('adUrl', v)} autoCapitalize="none" keyboardType="url" placeholder="https://" {...blur('adUrl')} /></Card>
+      <Group error={er('visitDate') ?? er('period')}><VisitPicker date={f.date} period={f.period} onChange={(date, period) => setF((x) => ({ ...x, date, period }))} /></Group>
+      <T color={c.mute}>O vendedor recebe um convite com esse horário e pode aceitar ou recusar.</T></> : null}
+    {step === 2 ? <>
+      <Card title="Carro"><T v="h2">{f.model} {f.year}</T><T color={c.mute}>{Number(f.km).toLocaleString('pt-BR')} km{f.plate ? ` · ${f.plate}` : ''}</T><Edit to={0} what="o carro" /></Card>
+      <Card title="Visita"><T v="h2">{f.date && f.period ? visitLabel(f.date, f.period) : ''}</T><T color={c.mute}>{f.district}, São Paulo</T><Edit to={1} what="a visita" /></Card>
       <Check on={f.history} onChange={(v) => set('history', v)}><T v="strong">Adicionar consulta de histórico (+{brl(PRICE.history)})</T><T v="small" color={c.mute}>Débitos, multas, sinistro e leilão.</T></Check>
-      <Card title="Preço fechado"><Row k="Inspeção no local" v={brl(PRICE.inspection)} />{f.history ? <Row k="Histórico" v={brl(PRICE.history)} /> : null}<Row k="Total" v={brl(PRICE.inspection + (f.history ? PRICE.history : 0))} strong /><Bullet>8 grupos verificados, com fotos, scanner OBD-II e medidor de tinta</Bullet><Bullet>Você só paga depois que o vendedor autorizar a visita</Bullet><Bullet icon="x" color={c.mute}>Não inclui desmontagem nem garantia contra defeitos futuros</Bullet></Card>
-      {me?.termsOk ? null : <><Check on={f.terms} onChange={(v) => set('terms', v)}>Li e aceito os Termos de Uso e a Política de Privacidade.</Check>{er('terms') ? <T v="small" color={c.crit}>{er('terms')}</T> : null}
-      <View style={{ flexDirection: 'row', gap: 20 }}><Link title="Ler os termos" onPress={() => r.push('/documentos?d=termos')} /><Link title="Ler a política" onPress={() => r.push('/documentos?d=privacidade')} /></View></>}</>}
+      <Card title="Preço fechado"><Row k="Inspeção no local" v={brl(PRICE.inspection)} />{f.history ? <Row k="Histórico" v={brl(PRICE.history)} /> : null}<Row k="Total" v={brl(PRICE.inspection + (f.history ? PRICE.history : 0))} strong /><Bullet>Você só paga depois que o vendedor autorizar a visita</Bullet><Bullet>8 grupos verificados, com fotos, scanner OBD-II e medidor de tinta</Bullet><Bullet icon="x" color={c.mute}>Não inclui desmontagem nem garantia contra defeitos futuros</Bullet></Card>
+      {me?.termsOk ? null : <Group error={er('terms')}><Check on={f.terms} onChange={(v) => set('terms', v)}>Li e aceito os Termos de Uso e a Política de Privacidade.</Check>
+        <View style={{ flexDirection: 'row', gap: 20 }}><Link title="Ler os termos" onPress={() => r.push('/documentos?d=termos')} /><Link title="Ler a política" onPress={() => r.push('/documentos?d=privacidade')} /></View></Group>}</> : null}
   </Screen>;
 }

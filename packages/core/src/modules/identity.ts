@@ -109,7 +109,12 @@ export const identity = {
     await c.tx.update('users', c.user.id, { phone: `excluida:${c.user.id}`, name: null, roles: [], deletedAt: c.iso });
     return { ok: true };
   }),
-  'notifications.list': op('logado', null, async (c) => c.tx.find('notifications', { userId: c.user.id }, { orderBy: 'createdAt', desc: true, limit: 50 })),
+  /** "as" diz em que papel a pessoa participa do pedido, para o aviso abrir a tela certa. */
+  'notifications.list': op('logado', null, async (c) => {
+    const list = await c.tx.find('notifications', { userId: c.user.id }, { orderBy: 'createdAt', desc: true, limit: 50 }), role = new Map<string, 'comprador' | 'avaliador' | null>();
+    for (const id of new Set(list.map((n) => n.orderId))) if (id) { const o = await c.tx.get('orders', id); role.set(id, o?.buyerId === c.user.id ? 'comprador' : o?.appraiserId === c.user.id ? 'avaliador' : null); }
+    return list.map((n) => ({ ...n, as: (n.orderId && role.get(n.orderId)) || null }));
+  }),
   'notifications.read': op('logado', null, async (c) => {
     for (const n of await c.tx.find('notifications', { userId: c.user.id, readAt: null })) await c.tx.update('notifications', n.id, { readAt: c.iso });
     return { ok: true };

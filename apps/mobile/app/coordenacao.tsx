@@ -3,18 +3,18 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useAct, useOp } from '../src/lib/hooks';
-import { HeaderActions } from '../src/ui/header';
+import { BottomNav } from '../src/ui/nav';
 import { Button, Card, Chips, Empty, Failure, Loading, Notice, Row, Screen, StatusTag, T, useUI } from '../src/ui/kit';
 import { Photo } from '../src/ui/photo';
 import { useTheme } from '../src/ui/theme';
 import { visitLabel } from '../src/ui/visit';
 export default function Coordination() {
   const q = useOp('coord.summary'), { c } = useTheme(), r = useRouter(), { ask } = useUI(), decide = useAct('coord.decideAppraiser', 'Decisão registrada.'), [tab, setTab] = useState<'fila' | 'pedidos' | 'numeros'>('fila'), s = q.data;
-  if (!s) return <Screen wide right={<HeaderActions />}>{q.isError ? <Failure error={q.error} retry={q.refetch} /> : <Loading />}</Screen>;
+  if (!s) return <Screen wide nav={<BottomNav />}>{q.isError ? <Failure error={q.error} retry={q.refetch} /> : <Loading />}</Screen>;
   const queue = s.appraisers.length + s.reviews.length + s.disputes.length, pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : 'sem dados');
   const Item = ({ id }: { id: string }) => { const o = s.orders.find((x) => x.id === id); return o ? <Card label={`${o.model} ${o.year}, ${STATUS_LABEL[o.status]}`} onPress={() => r.push(`/caso?id=${o.id}`)}><StatusTag s={o.status} /><T v="h2">{o.model} {o.year}</T><T v="small" color={c.mute}>{o.code} · {o.district} · {visitLabel(o.visitDate, o.period)}</T></Card> : null; };
   const no = async (userId: string) => { const note = await ask({ title: 'Recusar cadastro', text: 'O motivo é enviado para a pessoa.', ok: 'Recusar', danger: true, input: { label: 'Motivo', min: 5 } }); if (note) decide.mutate({ userId, approve: false, note }); };
-  return <Screen wide title="Coordenação" right={<HeaderActions />}><Chips value={tab} onChange={setTab} options={[{ v: 'fila', label: `Para decidir (${queue})` }, { v: 'pedidos', label: 'Pedidos' }, { v: 'numeros', label: 'Números' }]} />
+  return <Screen wide title="Coordenação" nav={<BottomNav />}><Chips value={tab} onChange={setTab} options={[{ v: 'fila', label: `Para decidir (${queue})` }, { v: 'pedidos', label: 'Pedidos' }, { v: 'numeros', label: 'Números' }]} />
     {!s.money.balanced ? <Notice tone="crit" title="O livro-caixa não fecha">Pare os repasses e investigue antes de continuar.</Notice> : null}{s.stuck ? <Notice tone="crit" title="Envios parados">{plural(s.stuck, 'envio falhou', 'envios falharam')} 5 vezes ou mais.</Notice> : null}
     {tab === 'fila' ? <>{!queue ? <Empty icon="check-circle" title="Fila vazia" text="Laudos, contestações e cadastros novos aparecem aqui." /> : null}
       {s.disputes.length ? <T v="h2">Contestações</T> : null}{s.disputes.map((id) => <Item key={id} id={id} />)}{s.reviews.length ? <T v="h2">Laudos para revisar</T> : null}{s.reviews.map((id) => <Item key={id} id={id} />)}{s.appraisers.length ? <T v="h2">Cadastros de avaliador</T> : null}

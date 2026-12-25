@@ -192,6 +192,21 @@ function valid(n: string, orderId: string, fileId: string): unknown {
   return m[n] ?? { orderId };
 }
 
+describe('dia da visita e avisos', () => {
+  it('fora do teste, a inspeção não começa antes do dia; o aviso diz o papel da pessoa', async () => {
+    const w = setup(), { ev } = await approved(w), bu = await w.login('11988880001'), o = await paid(w, bu);
+    await w.core.call('jobs.accept', ev, { orderId: o.id, noConflict: true });
+    w.deps.config.testMode = false;
+    await expect(w.core.call('jobs.start', ev, { orderId: o.id })).rejects.toThrow('dia da visita');
+    w.pass(39); // 26/12, 0h em São Paulo
+    const ev2 = (w.deps.config.testMode = true, await w.login('11988880002')); w.deps.config.testMode = false;
+    await w.core.call('jobs.start', ev2, { orderId: o.id });
+    w.deps.config.testMode = true;
+    const n = await w.core.call('notifications.list', await w.login('11988880001'));
+    expect(n.find((x) => x.orderId === o.id)!.as).toBe('comprador'); expect(n.some((x) => !x.orderId && x.as === null)).toBe(true);
+  });
+});
+
 describe('apoio', () => {
   it('exemplos, laudo em HTML e utilidades', async () => {
     const w = setup({ coordinatorPhones: [TEST_ACCOUNTS[2].phone] }); await seed(w.deps); await seed(w.deps);

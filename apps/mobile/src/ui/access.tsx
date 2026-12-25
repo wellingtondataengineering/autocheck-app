@@ -1,8 +1,9 @@
 import { AppError, TEST_ACCOUNTS, maskPhone, onlyDigits, phone as phoneRule, signup } from '@autocheck/core';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { BackHandler, Platform, View } from 'react-native';
+import { View } from 'react-native';
 import { IS_LOCAL, raw } from '../lib/gateway';
+import { useStepBack } from '../lib/back';
 import { memo } from '../lib/memo';
 import { useSession, type Profile } from '../lib/session';
 import { Button, Card, Check, Chips, Field, Link, Notice, Screen, T, useUI } from './kit';
@@ -48,8 +49,7 @@ export function Access({ mode, role = 'comprador' }: { mode: 'cadastro' | 'entra
   });
   const create = () => { setShow(true); if (form.success) void finish(code); };
   const restart = useCallback(() => { setStep('dados'); setErr(''); setCode(''); setShow(false); }, []);
-  // O botão voltar do Android também volta só uma etapa.
-  useFocusEffect(useCallback(() => { if (Platform.OS !== 'android' || step === 'dados') return; const s = BackHandler.addEventListener('hardwareBackPress', () => { restart(); return true; }); return () => s.remove(); }, [step, restart]));
+  useStepBack(step !== 'dados', restart);
   const example = (a: (typeof TEST_ACCOUNTS)[number]) => run(async () => {
     const x = await raw('auth.requestCode', null, { phone: a.phone });
     await signIn(a.phone, x.testCode!, { signup: { name: a.name, terms: true }, profile: a.role as Profile });

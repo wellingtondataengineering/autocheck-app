@@ -1,7 +1,7 @@
 import { base64ToBytes } from '../base64';
 import { AppError, conflict, notFound } from '../errors';
 import { digest, op, shortCode, type Actor } from '../kernel';
-import { GROUPS } from '../rules';
+import { GROUPS, dayInSP } from '../rules';
 import type { FileRow, ReportItem } from '../types';
 import { byOrder, fileInput, id, itemInput, reportInput } from '../validation';
 import { jobView, myJob } from './appraisers';
@@ -32,6 +32,7 @@ export const inspections = {
   'jobs.start': op('avaliador', byOrder, async (c, i) => {
     const o = await myJob(c, i.orderId, true);
     if (o.status === 'em_inspecao') return { ok: true };
+    if (!c.config.testMode && dayInSP(c.at) < o.visitDate) throw conflict('A inspeção só pode começar no dia da visita.');
     await moveOrder(c, o, 'em_inspecao', { startedAt: c.iso });
     await c.notify(o.buyerId, 'A inspeção começou.', `O avaliador está com o ${o.model}.`, o.id);
     return { ok: true };

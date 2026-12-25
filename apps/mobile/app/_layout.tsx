@@ -36,7 +36,7 @@ function Routes() {
   return <>
     <StatusBar style={dark || (path === '/' && state === 'fora') || state === 'bloqueado' ? 'light' : 'dark'} />
     {state === 'bloqueado' && !['/autorizar', '/verificar'].includes(path) ? <LockScreen /> : state === 'fora' && !open ? null :
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }} />}
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>{['avisos', 'ajuda', 'conta'].map((n) => <Stack.Screen key={n} name={n} options={{ animation: 'none' }} />)}</Stack>}
   </>;
 }
 export default function Root() {

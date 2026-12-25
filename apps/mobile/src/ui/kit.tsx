@@ -2,7 +2,7 @@ import Feather from '@expo/vector-icons/Feather';
 import type { ItemStatus, OrderStatus } from '@autocheck/core';
 import { ITEM_STATUS, STATUS_LABEL } from '@autocheck/core';
 import { useRouter } from 'expo-router';
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ComponentProps, type ComponentRef, type ReactNode, type RefObject } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
@@ -28,10 +28,27 @@ export function Button({ title, onPress, kind = 'main', icon, disabled, busy, st
     </Pressable>);
 }
 export const Link = ({ title, onPress }: { title: string; onPress(): void }) => { const { c } = useTheme(); return <Pressable role="link" onPress={onPress} hitSlop={8} style={{ paddingVertical: 10 }}><Text style={{ color: c.main, fontFamily: F.b6, fontSize: 15, textDecorationLine: 'underline' }}>{title}</Text></Pressable>; };
+type Box = ComponentRef<typeof View>;
+/** Lugares com erro na tela, para levar a pessoa até o primeiro. */
+const Anchors = createContext<Set<RefObject<Box | null>> | null>(null);
+function useAnchor(on: boolean) {
+  const set = useContext(Anchors), ref = useRef<Box>(null);
+  useEffect(() => { if (!on || !set) return; set.add(ref); return () => { set.delete(ref); }; }, [on, set]);
+  return ref;
+}
+/** Escolhas e marcações com a mensagem de erro junto. */
+export function Group({ error, children }: { error?: string; children: ReactNode }) {
+  const { c } = useTheme(), ref = useAnchor(!!error);
+  return <View ref={ref} collapsable={false} style={{ gap: 6 }}>{children}{error ? <T v="small" color={c.crit} role="alert">{error}</T> : null}</View>;
+}
+export function Progress({ at, of, title }: { at: number; of: number; title: string }) {
+  const { c } = useTheme();
+  return <View style={{ gap: 8 }} role="progressbar" aria-label={`Etapa ${at} de ${of}: ${title}`} aria-valuenow={at} aria-valuemin={1} aria-valuemax={of}><View style={{ flexDirection: 'row', gap: 6 }}>{Array.from({ length: of }, (_, i) => <View key={i} style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: i < at ? c.main : c.line }} />)}</View><T v="label" color={c.mute}>Etapa {at} de {of}: {title}</T></View>;
+}
 export function Field({ label, error, hint, style, ...p }: { label: string; error?: string; hint?: string } & TextInputProps) {
-  const { c } = useTheme(); const [on, setOn] = useState(false);
+  const { c } = useTheme(); const [on, setOn] = useState(false), ref = useAnchor(!!error);
   return (
-    <View style={{ gap: 6 }}>
+    <View ref={ref} collapsable={false} style={{ gap: 6 }}>
       <T v="label" color={c.mute}>{label}</T>
       <TextInput aria-label={label} placeholderTextColor={c.mute} {...p} onFocus={(e) => { setOn(true); p.onFocus?.(e); }} onBlur={(e) => { setOn(false); p.onBlur?.(e); }}
         style={[{ minHeight: 48, borderWidth: on ? 2 : 1, borderColor: error ? c.crit : on ? c.main : c.line, borderRadius: 10, backgroundColor: c.card, color: c.text, fontFamily: F.b4, fontSize: 16, paddingHorizontal: 12, paddingVertical: 10 }, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null, p.multiline ? { minHeight: 92, textAlignVertical: 'top' } : null, style]} />
@@ -91,25 +108,33 @@ export const Empty = ({ icon, title, text }: { icon: IconName; title: string; te
 export const Notice = ({ tone, title, children }: { tone: 'ok' | 'warn' | 'crit' | 'main'; title?: string; children: ReactNode }) => { const { c } = useTheme(), m = { ok: [c.ok, c.okBg], warn: [c.warn, c.warnBg], crit: [c.crit, c.critBg], main: [c.main, c.soft] }[tone]; return <View role={tone === 'crit' ? 'alert' : undefined} style={{ backgroundColor: m[1], borderRadius: 12, padding: 14, gap: 4 }}>{title ? <T v="strong" color={m[0]}>{title}</T> : null}{typeof children === 'string' ? <T>{children}</T> : children}</View>; };
 export const Failure = ({ error, retry }: { error: unknown; retry(): void }) => <Notice tone="crit" title="Não foi possível carregar"><T>{(error as Error)?.message ?? 'Tente de novo.'}</T><Button kind="ghost" title="Tentar de novo" onPress={retry} /></Notice>;
 
-export function Screen({ children, title, eyebrow, back, right, footer, wide, hero }: { children: ReactNode; title?: string; eyebrow?: string; back?: string | true | (() => void); right?: ReactNode; footer?: ReactNode; wide?: boolean; /** Abertura colorida no lugar do cabeçalho. */ hero?: ReactNode }) {
+export function Screen({ children, title, eyebrow, back, right, footer, wide, hero, nav, errorTick }: { children: ReactNode; title?: string; eyebrow?: string; back?: string | true | (() => void); right?: ReactNode; footer?: ReactNode; wide?: boolean; /** Menu fixo das telas principais. */ nav?: ReactNode; /** Cada aumento leva até o primeiro erro da tela. */ errorTick?: number; /** Abertura colorida no lugar do cabeçalho. */ hero?: ReactNode }) {
   const { c } = useTheme(), r = useRouter(), max = wide ? 1000 : 560, box: ViewStyle = { width: '100%', maxWidth: max, alignSelf: 'center' };
+  const anchors = useRef(new Set<RefObject<Box | null>>()).current, scroll = useRef<ComponentRef<typeof ScrollView>>(null), inner = useRef<Box>(null);
+  useEffect(() => {
+    if (!errorTick) return;
+    const at = (v: Box | null) => new Promise<number>((ok) => (v ? v.measureInWindow((_x, y) => ok(y)) : ok(Infinity)));
+    const t = setTimeout(async () => { const top = await at(inner.current), ys = await Promise.all([...anchors].map((a) => at(a.current))), y = Math.min(...ys) - top; if (Number.isFinite(y)) scroll.current?.scrollTo({ y: Math.max(0, y - 12), animated: true }); }, 60);
+    return () => clearTimeout(t);
+  }, [errorTick, anchors]);
   useEffect(() => { if (Platform.OS === 'web') document.title = title ? `${title} · AutoCheck` : 'AutoCheck'; }, [title]);
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>{hero ? <SafeAreaView edges={['top']} style={{ backgroundColor: c.main }} /> : null}<SafeAreaView edges={hero ? ['left', 'right', 'bottom'] : undefined} style={{ flex: 1 }}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        {hero ? null : <View style={[box, { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 18, paddingVertical: 10 }]}>
-          {back ? <IconButton icon="chevron-left" label="Voltar" onPress={() => (typeof back === 'function' ? back() : typeof back === 'string' ? r.navigate(back as never) : r.canGoBack() ? r.back() : r.replace('/'))} /> : null}
+        {hero ? null : <View style={[box, { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 66, paddingHorizontal: 18, paddingVertical: 10 }]}>
+          {back ? <IconButton icon="chevron-left" label="Voltar" onPress={() => (typeof back === 'function' ? back() : typeof back === 'string' ? r.dismissTo(back as never) : r.canGoBack() ? r.back() : r.replace('/'))} /> : null}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1 }}><Mark /><Text style={{ fontFamily: F.d7, fontSize: 18, color: c.text }}>Auto<Text style={{ color: c.main }}>Check</Text></Text></View>
           {right}
         </View>}
-        <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1 }}>
+        <ScrollView ref={scroll} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1 }}>
           {hero ? <View style={{ backgroundColor: c.main, borderBottomLeftRadius: 28, borderBottomRightRadius: 28 }}><View style={[box, { padding: 22, paddingBottom: 28 }]}>{hero}</View></View> : null}
-          <View style={[box, { padding: 18, paddingTop: hero ? 22 : 6, paddingBottom: 32, gap: 14 }]}>
+          <View ref={inner} collapsable={false} style={[box, { padding: 18, paddingTop: hero ? 22 : 6, paddingBottom: 32, gap: 14 }]}>
           {eyebrow || title ? <View style={{ gap: 4 }}>{eyebrow ? <T v="label" color={c.main}>{eyebrow}</T> : null}{title ? <T v="h1">{title}</T> : null}</View> : null}
-          {children}
+          <Anchors.Provider value={anchors}>{children}</Anchors.Provider>
           </View>
         </ScrollView>
         {footer ? <View style={{ borderTopWidth: 1, borderColor: c.line, backgroundColor: c.bg }}><View style={[box, { paddingHorizontal: 18, paddingVertical: 12, gap: 8 }]}>{footer}</View></View> : null}
+        {nav ? <View style={{ borderTopWidth: 1, borderColor: c.line, backgroundColor: c.card }}><View style={box}>{nav}</View></View> : null}
       </KeyboardAvoidingView>
     </SafeAreaView></View>);
 }
@@ -127,13 +152,13 @@ export function UIProvider({ children }: { children: ReactNode }) {
   const { c } = useTheme();
   const [t, setT] = useState<{ m: string; tone: 'ok' | 'crit' } | null>(null), [a, setA] = useState<Ask | null>(null), [v, setV] = useState('');
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined), res = useRef<(x: string | null) => void>(undefined);
-  const toast = useCallback((m: string, tone: 'ok' | 'crit' = 'ok') => { clearTimeout(timer.current); setT({ m, tone }); timer.current = setTimeout(() => setT(null), 4500); }, []);
+  const toast = useCallback((m: string, tone: 'ok' | 'crit' = 'ok') => { clearTimeout(timer.current); setT({ m, tone }); timer.current = setTimeout(() => setT(null), tone === 'ok' ? 3000 : 5000); }, []);
   const ask = useCallback((x: Ask) => new Promise<string | null>((r) => { res.current = r; setV(''); setA(x); }), []);
   const close = (x: string | null) => { setA(null); res.current?.(x); };
   return (
     <U.Provider value={{ toast, ask }}>
       {children}
-      {t ? <SafeAreaView pointerEvents="box-none" style={{ position: 'absolute', bottom: 0, left: 0, right: 0, alignItems: 'center', paddingHorizontal: 18, paddingBottom: 88 }}><Pressable role="status" onPress={() => setT(null)} style={{ maxWidth: 520, width: '100%', flexDirection: 'row', gap: 10, backgroundColor: t.tone === 'ok' ? c.okBg : c.critBg, borderWidth: 1, borderColor: t.tone === 'ok' ? c.ok : c.crit, borderRadius: 12, padding: 14 }}><Icon name={t.tone === 'ok' ? 'check-circle' : 'alert-circle'} color={t.tone === 'ok' ? c.ok : c.crit} /><T v="strong" style={{ flex: 1 }}>{t.m}</T></Pressable></SafeAreaView> : null}
+      {t ? <SafeAreaView pointerEvents="box-none" style={{ position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center', paddingHorizontal: 18, paddingTop: 8 }}><Pressable role="status" onPress={() => setT(null)} style={{ maxWidth: 520, width: '100%', flexDirection: 'row', gap: 10, backgroundColor: t.tone === 'ok' ? c.okBg : c.critBg, borderWidth: 1, borderColor: t.tone === 'ok' ? c.ok : c.crit, borderRadius: 12, padding: 14 }}><Icon name={t.tone === 'ok' ? 'check-circle' : 'alert-circle'} color={t.tone === 'ok' ? c.ok : c.crit} /><T v="strong" style={{ flex: 1 }}>{t.m}</T></Pressable></SafeAreaView> : null}
       <Modal visible={!!a} transparent animationType="fade" onRequestClose={() => close(null)}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.shade, justifyContent: 'center', padding: 20 }}>
           {a ? <View role="dialog" aria-modal style={{ backgroundColor: c.card, borderRadius: 18, padding: 20, gap: 12, width: '100%', maxWidth: 440, alignSelf: 'center' }}>

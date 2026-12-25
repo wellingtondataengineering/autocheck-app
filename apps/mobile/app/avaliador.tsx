@@ -1,16 +1,17 @@
 import { PRICE, STATUS_LABEL, appraiserForm, brl, type Job } from '@autocheck/core';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import * as bio from '../src/lib/biometrics';
+import { useStepBack } from '../src/lib/back';
 import { useAct, useOp } from '../src/lib/hooks';
 import { memo } from '../src/lib/memo';
 import { pickDocument, type Shot } from '../src/lib/photo';
 import { useSession } from '../src/lib/session';
 import { kv } from '../src/lib/storage';
-import { HeaderActions } from '../src/ui/header';
-import { Button, Card, Check, Chips, Empty, Failure, Field, Icon, Loading, Notice, Row, Screen, StatusTag, T, Timeline, useUI } from '../src/ui/kit';
+import { BottomNav } from '../src/ui/nav';
+import { Button, Card, Check, Chips, Empty, Failure, Field, Group, Icon, Loading, Notice, Progress, Row, Screen, StatusTag, T, Timeline, useUI } from '../src/ui/kit';
 import { useTheme } from '../src/ui/theme';
 import { InspectionSteps } from '../src/ui/intro';
 import { visitLabel } from '../src/ui/visit';
@@ -23,33 +24,49 @@ export function useJobs() {
 export default function AppraiserHome() {
   const { me, refreshMe } = useSession(), q = useOp('appraiser.me'), { c } = useTheme(), approved = !!me?.roles.includes('avaliador');
   if (approved) return <Jobs />;
-  if (q.isError) return <Screen right={<HeaderActions />}><Failure error={q.error} retry={q.refetch} /></Screen>;
-  if (q.data === undefined) return <Screen right={<HeaderActions />}><Loading /></Screen>;
+  if (q.isError) return <Screen nav={<BottomNav />}><Failure error={q.error} retry={q.refetch} /></Screen>;
+  if (q.data === undefined) return <Screen nav={<BottomNav />}><Loading /></Screen>;
   if (q.data?.status === 'aprovado') void refreshMe().catch(() => undefined);
-  if (q.data && q.data.status !== 'recusado') return <Screen title="Cadastro em análise" right={<HeaderActions />}><T color={c.mute}>Olá{first(me?.name)}. Assim que a coordenação liberar, os pedidos perto de você aparecem nesta tela.</T><Card title="Seu cadastro"><Timeline steps={[{ title: 'Cadastro enviado', state: 'done' }, { title: 'Conferência dos documentos', note: 'A coordenação confere seus documentos e sua experiência', state: 'now' }, { title: 'Liberado para inspecionar', note: 'Você recebe um aviso aqui no app', state: 'next' }]} /></Card><InspectionSteps /></Screen>;
+  if (q.data && q.data.status !== 'recusado') return <Screen title="Cadastro em análise" nav={<BottomNav />}><T color={c.mute}>Olá{first(me?.name)}. Assim que a coordenação liberar, os pedidos perto de você aparecem nesta tela.</T><Card title="Seu cadastro"><Timeline steps={[{ title: 'Cadastro enviado', state: 'done' }, { title: 'Conferência dos documentos', note: 'A coordenação confere seus documentos e sua experiência', state: 'now' }, { title: 'Liberado para inspecionar', note: 'Você recebe um aviso aqui no app', state: 'next' }]} /></Card><InspectionSteps /></Screen>;
   return <Register note={q.data?.reviewNote ?? null} />;
 }
 type Form = { name: string; experience: string | null; specialty: string | null; area: string; reach: string | null; availability: string[]; equipment: string[]; pixKey: string; independent: boolean; protocol: boolean };
+const PARTS = [{ title: 'sua experiência', keys: ['name', 'experience', 'specialty', 'docFileIds'] }, { title: 'onde e como você atende', keys: ['area', 'reach', 'availability', 'equipment'] }, { title: 'recebimento e compromisso', keys: ['pixKey', 'independent', 'protocol'] }];
 function Register({ note }: { note: string | null }) {
   const { me, call } = useSession(), { c } = useTheme(), { toast } = useUI(), send = useAct('appraiser.register', 'Cadastro enviado para análise.');
-  const kept = memo.get('avaliador') as { f: Form; docs: (Shot | null)[] } | undefined;
-  const [f, setF] = useState<Form>(kept?.f ?? { name: me?.name ?? '', experience: null, specialty: null, area: '', reach: null, availability: [], equipment: [], pixKey: '', independent: false, protocol: false }), [docs, setDocs] = useState<(Shot | null)[]>(kept?.docs ?? [null, null]), [busy, setBusy] = useState(false), [all, setAll] = useState(false);
-  useEffect(() => { memo.set('avaliador', { f, docs }); }, [f, docs]); // Abrir Ajuda ou Avisos não apaga o cadastro.
+  const kept = memo.get('avaliador') as { f: Form; docs: (Shot | null)[]; step: number } | undefined;
+  const [f, setF] = useState<Form>(kept?.f ?? { name: me?.name ?? '', experience: null, specialty: null, area: '', reach: null, availability: [], equipment: [], pixKey: '', independent: false, protocol: false }), [docs, setDocs] = useState<(Shot | null)[]>(kept?.docs ?? [null, null]);
+  const [step, setStep] = useState(kept?.step ?? 0), [tried, setTried] = useState(0), [tick, setTick] = useState(0), [busy, setBusy] = useState(false);
+  useEffect(() => { memo.set('avaliador', { f, docs, step }); }, [f, docs, step]); // Trocar de tela não apaga o cadastro.
+  const back = useCallback(() => setStep((x) => Math.max(0, x - 1)), []);
+  useStepBack(step > 0, back);
   const set = (k: keyof typeof f, v: unknown) => setF((x) => ({ ...x, [k]: v })), flip = (k: 'availability' | 'equipment', v: string) => set(k, f[k].includes(v) ? f[k].filter((x) => x !== v) : [...f[k], v]);
   const p = appraiserForm.safeParse({ ...f, docFileIds: docs.filter(Boolean).map((d) => d!.id), experience: f.experience ?? undefined, specialty: f.specialty ?? undefined, reach: f.reach ?? undefined }), errs: Record<string, string> = {};
   if (!p.success) for (const i of p.error.issues) errs[String(i.path[0])] ??= i.message;
-  const E = ({ k }: { k: string }) => (all && errs[k] ? <T v="small" color={c.crit}>{errs[k]}</T> : null);
+  const er = (k: string) => (tried > step ? errs[k] : undefined), bad = PARTS[step]!.keys.filter((k) => errs[k]).length;
   const pick = async (i: number) => { try { const s = await pickDocument(); if (s) setDocs((d) => d.map((x, j) => (j === i ? s : x))); } catch (e) { toast((e as Error).message, 'crit'); } };
-  const go = async () => { setAll(true); if (!p.success) return toast(p.error.issues[0]!.message, 'crit'); setBusy(true); try { for (const d of docs) await call('files.upload', { ...d!, kind: 'documento', mime: 'image/jpeg' }); await send.mutateAsync(p.data); } catch (e) { if (!send.isError) toast((e as Error).message, 'crit'); } finally { setBusy(false); } };
-  return <Screen title="Seja um avaliador" right={<HeaderActions />} footer={<>{all && !p.success ? <T v="small" center color={c.crit}>{p.error.issues[0]!.message}</T> : null}<Button title="Enviar para análise" busy={busy} onPress={go} /></>}>
-    <T color={c.mute}>Receba pedidos de inspeção perto de você: R$ 315 por inspeção concluída.</T>{note ? <Notice tone="crit" title="Cadastro anterior não aprovado">{note}</Notice> : null}
-    <Card title="Seus dados"><Field label="Nome completo" value={f.name} onChangeText={(v) => set('name', v)} error={all ? errs.name : undefined} autoComplete="name" /></Card>
-    <Card title="Qualificação"><Chips label="Experiência na área automotiva" options={['Até 5 anos', '5 a 10 anos', 'Mais de 10 anos']} value={f.experience} onChange={(v) => set('experience', v)} /><E k="experience" /><Chips label="Especialidade" options={['Mecânica', 'Elétrica', 'Lataria e pintura', 'Geral']} value={f.specialty} onChange={(v) => set('specialty', v)} /><E k="specialty" />
-      {['Documento com foto', 'Comprovante de experiência'].map((l, i) => <Button key={l} kind="ghost" icon={docs[i] ? 'check-circle' : 'upload'} title={docs[i] ? `${l}: pronto` : `Enviar ${l.toLowerCase()}`} onPress={() => pick(i)} />)}<E k="docFileIds" /></Card>
-    <Card title="Onde e quando você atende"><Field label="Bairro ou região de base" value={f.area} onChangeText={(v) => set('area', v)} error={all ? errs.area : undefined} placeholder="Ex.: Pinheiros" /><Chips label="Até onde você se desloca" options={['Perto da minha base', 'Na minha zona da cidade', 'Em toda a cidade']} value={f.reach} onChange={(v) => set('reach', v)} /><E k="reach" /><Chips multi label="Disponibilidade" options={['Manhã', 'Tarde', 'Fim de semana']} value={f.availability} onChange={(v) => flip('availability', v)} /><E k="availability" /></Card>
-    <Card title="Equipamentos"><Chips multi options={['Tenho scanner OBD-II', 'Tenho medidor de pintura', 'Preciso do kit AutoCheck']} value={f.equipment} onChange={(v) => flip('equipment', v)} /><E k="equipment" /></Card>
-    <Card title="Recebimento"><Field label="Chave Pix para o repasse" value={f.pixKey} onChangeText={(v) => set('pixKey', v)} autoCapitalize="none" error={all ? errs.pixKey : undefined} placeholder="E-mail, telefone ou chave aleatória" /></Card>
-    <Check on={f.independent} onChange={(v) => set('independent', v)}>Não tenho vínculo com revendas nem com os vendedores dos carros que vou avaliar.</Check><Check on={f.protocol} onChange={(v) => set('protocol', v)}>Aceito o protocolo de 8 grupos com fotos, os Termos de Uso e a Política de Privacidade.</Check>
+  const next = async () => {
+    setTried((x) => Math.max(x, step + 1));
+    if (bad) return setTick((x) => x + 1);
+    if (step < PARTS.length - 1) return setStep(step + 1);
+    if (!p.success) return toast(p.error.issues[0]!.message, 'crit');
+    setBusy(true);
+    try { for (const d of docs) await call('files.upload', { ...d!, kind: 'documento', mime: 'image/jpeg' }); await send.mutateAsync(p.data); memo.delete('avaliador'); } catch (e) { if (!send.isError) toast((e as Error).message, 'crit'); } finally { setBusy(false); }
+  };
+  return <Screen key={step} back={step ? back : undefined} title="Seja um avaliador" nav={<BottomNav />} errorTick={tick} footer={<>{tried > step && bad ? <T v="small" center color={c.crit}>Falta corrigir {bad} {bad === 1 ? 'campo' : 'campos'}.</T> : null}<Button title={step < 2 ? 'Continuar' : 'Enviar para análise'} busy={busy} onPress={() => void next()} /></>}>
+    <Progress at={step + 1} of={PARTS.length} title={PARTS[step]!.title} />
+    {step === 0 ? <><T color={c.mute}>Receba pedidos de inspeção perto de você: {brl(PRICE.payout)} por inspeção concluída.</T>{note ? <Notice tone="crit" title="Cadastro anterior não aprovado">{note}</Notice> : null}
+      {me?.name && !errs.name ? null : <Field label="Nome completo" value={f.name} onChangeText={(v) => set('name', v)} error={er('name')} autoComplete="name" />}
+      <Group error={er('experience')}><Chips label="Experiência na área automotiva" options={['Até 5 anos', '5 a 10 anos', 'Mais de 10 anos']} value={f.experience} onChange={(v) => set('experience', v)} /></Group>
+      <Group error={er('specialty')}><Chips label="Especialidade" options={['Mecânica', 'Elétrica', 'Lataria e pintura', 'Geral']} value={f.specialty} onChange={(v) => set('specialty', v)} /></Group>
+      <Group error={er('docFileIds')}><T v="label" color={c.mute}>Documentos</T>{['Documento com foto', 'Comprovante de experiência'].map((l, i) => <Button key={l} kind="ghost" icon={docs[i] ? 'check-circle' : 'upload'} title={docs[i] ? `${l}: pronto` : `Enviar ${l.toLowerCase()}`} onPress={() => pick(i)} />)}</Group></> : null}
+    {step === 1 ? <><Field label="Bairro ou região de base" value={f.area} onChangeText={(v) => set('area', v)} error={er('area')} placeholder="Ex.: Pinheiros" />
+      <Group error={er('reach')}><Chips label="Até onde você se desloca" options={['Perto da minha base', 'Na minha zona da cidade', 'Em toda a cidade']} value={f.reach} onChange={(v) => set('reach', v)} /></Group>
+      <Group error={er('availability')}><Chips multi label="Disponibilidade" options={['Manhã', 'Tarde', 'Fim de semana']} value={f.availability} onChange={(v) => flip('availability', v)} /></Group>
+      <Group error={er('equipment')}><Chips multi label="Equipamentos" options={['Tenho scanner OBD-II', 'Tenho medidor de pintura', 'Preciso do kit AutoCheck']} value={f.equipment} onChange={(v) => flip('equipment', v)} /></Group></> : null}
+    {step === 2 ? <><Field label="Chave Pix para o repasse" value={f.pixKey} onChangeText={(v) => set('pixKey', v)} autoCapitalize="none" error={er('pixKey')} placeholder="E-mail, telefone ou chave aleatória" />
+      <Group error={er('independent')}><Check on={f.independent} onChange={(v) => set('independent', v)}>Não tenho vínculo com revendas nem com os vendedores dos carros que vou avaliar.</Check></Group>
+      <Group error={er('protocol')}><Check on={f.protocol} onChange={(v) => set('protocol', v)}>Aceito o protocolo de 8 grupos com fotos, os Termos de Uso e a Política de Privacidade.</Check></Group></> : null}
   </Screen>;
 }
 function Jobs() {
@@ -58,7 +75,7 @@ function Jobs() {
   const live = (mine.data ?? []).filter((j) => !['repassado', 'estornado', 'cancelado'].includes(j.status));
   const take = async (o: { id: string; model: string; payoutCents: number }) => { if (await ask({ title: `Aceitar ${o.model}?`, text: `Repasse de ${brl(o.payoutCents)}. Ao aceitar, você declara que não tem vínculo com o vendedor nem com o comprador.`, ok: 'Aceitar e declarar' })) accept.mutate({ orderId: o.id, noConflict: true }, { onSuccess: () => r.push(`/inspecao?id=${o.id}`) }); };
   const change = async () => { const k = await ask({ title: 'Trocar chave Pix', text: 'Os próximos repasses esperam 24 horas depois da troca.', ok: 'Trocar', input: { label: 'Nova chave Pix', min: 5 } }); if (!k) return; if (await bio.confirmIdentity('Confirme para trocar a chave Pix')) pix.mutate({ pixKey: k }); else toast('Troca não confirmada.', 'crit'); };
-  return <Screen eyebrow={`Olá${first(me?.name)}`} title="Inspeções" right={<HeaderActions />}><Chips value={tab} onChange={setTab} options={[{ v: 'abertas', label: `Perto de você (${open.data?.length ?? 0})` }, { v: 'minhas', label: `Minhas (${live.length})` }, { v: 'ganhos', label: 'Ganhos' }]} />
+  return <Screen eyebrow={`Olá${first(me?.name)}`} title="Inspeções" nav={<BottomNav />}><Chips value={tab} onChange={setTab} options={[{ v: 'abertas', label: `Perto de você (${open.data?.length ?? 0})` }, { v: 'minhas', label: `Minhas (${live.length})` }, { v: 'ganhos', label: 'Ganhos' }]} />
     {tab === 'abertas' ? (open.isError ? <Failure error={open.error} retry={open.refetch} /> : !open.data ? <Loading /> : !open.data.length ? <Empty icon="map-pin" title="Nenhum pedido agora" text={`Novos pedidos aparecem aqui assim que o comprador paga. Você recebe ${brl(PRICE.payout)} por inspeção concluída.`} /> : open.data.map((o) => <Card key={o.id}><View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}><T v="h2" style={{ flex: 1 }}>{o.model} {o.year}</T><T v="h2" color={c.ok}>{brl(o.payoutCents)}</T></View><T color={c.mute}>{o.district} · {o.km.toLocaleString('pt-BR')} km</T><T color={c.mute}>{visitLabel(o.visitDate, o.period)} · cerca de 2 h</T><Button title="Aceitar inspeção" busy={accept.isPending && accept.variables?.orderId === o.id} onPress={() => take(o)} /></Card>)) : null}
     {tab === 'minhas' ? (!mine.data ? (mine.isError ? <Failure error={mine.error} retry={mine.refetch} /> : <Loading />) : !mine.data.length ? <Empty icon="clipboard" title="Nenhuma inspeção ainda" text="Aceite um pedido para começar." /> : mine.data.map((j) => <Card key={j.id} label={`${j.model} ${j.year}, ${STATUS_LABEL[j.status]}`} onPress={() => r.push(`/inspecao?id=${j.id}`)}><StatusTag s={j.status} /><T v="h2">{j.model} {j.year}</T><View style={{ flexDirection: 'row', gap: 6 }}><Icon name="calendar" /><T color={c.mute}>{visitLabel(j.visitDate, j.period)}</T></View></Card>)) : null}
     {tab === 'ganhos' ? (!a.data ? <Loading /> : <><Card><T v="label" color={c.mute}>Recebido neste mês</T><T v="big" color={c.ok}>{brl(a.data.monthCents)}</T><Row k="A receber" v={brl(a.data.heldCents)} /><Row k="Inspeções concluídas" v={String(a.data.jobsDone)} /></Card><Card title="Chave Pix"><T v="strong">{a.data.pixKey}</T><Button title="Trocar chave" kind="ghost" busy={pix.isPending} onPress={change} /></Card></>) : null}

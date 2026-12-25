@@ -62,7 +62,7 @@ def main():
     sh('monkey -p br.com.autocheck.app -c android.intent.category.LAUNCHER 1'); time.sleep(12); foto('abertura')
     tocar('Entrar na minha conta'); tocar('Seu WhatsApp', campo=True); digita('11977'); confere('entrar-whatsapp'); fecha(); voltar()
     entrar('Compradora'); foto('inicio')
-    tocar('Meus pedidos'); tocar('Pedir inspeção'); tocar('Marca', campo=True); digita('Honda Fit'); confere('pedido-marca')
+    tocar('Meus pedidos'); foto('pedidos'); tocar('Pedir inspeção'); tocar('Marca', campo=True); digita('Honda Fit'); confere('pedido-marca')
     fecha(); tocar('Quilometragem', campo=True); digita('54000'); confere('pedido-km'); fecha(); tocar('Adicionar preço'); tocar('Link do anúncio', campo=True); digita('site.com'); confere('pedido-link'); fecha()
     voltar(); time.sleep(1); tocar('Honda Civic'); foto('pedido'); tocar('Abrir laudo'); tocar('Contestar'); digita('O pneu nao confere'); confere('contestar-janela'); fecha(); foto('janela-sem-teclado'); voltar(); foto('janela-fechada'); voltar(); voltar()
     sair(); entrar('Avaliador'); tocar('Trabalhar como'); tocar('Aceitar inspeção'); tocar('Aceitar e declarar'); tocar('Começar inspeção'); time.sleep(1); foto('janela-comecar'); tocar('Começar inspeção', nth=-1)

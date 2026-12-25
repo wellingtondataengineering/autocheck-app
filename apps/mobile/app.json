@@ -23,6 +23,7 @@
     "experiments": { "baseUrl": "/autocheck-app" },
     "plugins": [
       "expo-router", "expo-status-bar", "expo-font", "expo-image", "expo-sqlite", "expo-sharing",
+      ["expo-navigation-bar", { "enforceContrast": false, "style": "dark" }],
       ["expo-splash-screen", { "image": "./assets/icon-foreground.png", "imageWidth": 200, "backgroundColor": "#2e64ea" }],
       ["expo-secure-store", { "faceIDPermission": "Usamos o Face ID para proteger o acesso à sua conta." }],
       ["expo-local-authentication", { "faceIDPermission": "Usamos o Face ID para proteger o acesso à sua conta." }],

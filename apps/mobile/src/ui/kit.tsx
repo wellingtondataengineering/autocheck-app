@@ -73,8 +73,9 @@ export function Field({ label, error, hint, style, ...p }: { label: string; erro
   return (
     <View ref={ref} collapsable={false} style={{ gap: 6 }}>
       <T v="label" color={c.mute}>{label}</T>
-      <TextInput aria-label={label} placeholderTextColor={c.mute} {...p} onFocus={(e) => { setOn(true); typing?.focus(ref.current); p.onFocus?.(e); }} onBlur={(e) => { setOn(false); typing?.focus(null); p.onBlur?.(e); }} onContentSizeChange={(e) => { if (on) typing?.grow(); p.onContentSizeChange?.(e); }}
-        style={[{ minHeight: 54, borderWidth: 1.5, borderColor: error ? c.crit : on ? c.main : c.line, borderRadius: 14, backgroundColor: c.card, color: c.text, fontFamily: F.b4, fontSize: 16, paddingHorizontal: 14, paddingVertical: 12, boxShadow: on ? `0px 0px 0px 4px ${c.soft}` : undefined }, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null, p.multiline ? { minHeight: 92, maxHeight: 170, textAlignVertical: 'top' } : null, style]} />
+      {/* A moldura fica fora do campo: no Android, mudar sombra ou borda do próprio campo apaga a margem do texto. */}
+      <View style={{ borderWidth: 1.5, borderColor: error ? c.crit : on ? c.main : c.line, borderRadius: 14, backgroundColor: c.card, boxShadow: on ? `0px 0px 0px 4px ${c.soft}` : undefined }}><TextInput aria-label={label} placeholderTextColor={c.mute} {...p} onFocus={(e) => { setOn(true); typing?.focus(ref.current); p.onFocus?.(e); }} onBlur={(e) => { setOn(false); typing?.focus(null); p.onBlur?.(e); }} onContentSizeChange={(e) => { if (on) typing?.grow(); p.onContentSizeChange?.(e); }}
+        style={[{ minHeight: 51, color: c.text, fontFamily: F.b4, fontSize: 16, paddingHorizontal: 14, paddingVertical: 12 }, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null, p.multiline ? { minHeight: 92, maxHeight: 170, textAlignVertical: 'top' } : null, style]} /></View>
       {error ? <T v="small" color={c.crit} role="alert">{error}</T> : hint ? <T v="small" color={c.mute}>{hint}</T> : null}
     </View>);
 }
@@ -177,7 +178,7 @@ export function Screen({ children, title, eyebrow, back, right, footer, wide, he
           <Typing.Provider value={typing}><Anchors.Provider value={anchors}>{children}</Anchors.Provider></Typing.Provider>
           </View>
         </ScrollView></View>
-        {footer && !kb.tight ? <View style={{ backgroundColor: c.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, boxShadow: c.up }}><View style={[box, { paddingHorizontal: 18, paddingTop: 14, paddingBottom: 12, gap: 10 }]}>{footer}</View></View> : null}
+        {footer && kb.room >= 440 ? <View style={{ backgroundColor: c.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, boxShadow: c.up }}><View style={[box, { paddingHorizontal: 18, paddingTop: 14, paddingBottom: 12, gap: 10 }]}>{footer}</View></View> : null}
         {nav && !kb.open ? <View style={{ backgroundColor: c.card, boxShadow: footer ? undefined : c.up, borderTopLeftRadius: footer ? 0 : 24, borderTopRightRadius: footer ? 0 : 24 }}><View style={box}>{nav}</View></View> : null}
       </View>
     </SafeAreaView></View>);
@@ -205,7 +206,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined), res = useRef<(x: string | null) => void>(undefined);
   const toast = useCallback((m: string, tone: 'ok' | 'crit' = 'ok') => { clearTimeout(timer.current); setT({ m, tone }); timer.current = setTimeout(() => setT(null), tone === 'ok' ? 3000 : 5000); }, []);
   const ask = useCallback((x: Ask) => new Promise<string | null>((r) => { res.current = r; setV(''); setA(x); }), []);
-  const kb = useKeyboard();
+  const kb = useKeyboard(), small = kb.room < 520;
   const close = (x: string | null) => { setA(null); res.current?.(x); };
   return (
     <U.Provider value={{ toast, ask }}>
@@ -213,10 +214,10 @@ export function UIProvider({ children }: { children: ReactNode }) {
       {t ? <SafeAreaView pointerEvents="box-none" style={{ position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center', paddingHorizontal: 18, paddingTop: 8 }}><Pressable role="status" onPress={() => setT(null)} style={{ maxWidth: 520, width: '100%', flexDirection: 'row', gap: 10, backgroundColor: t.tone === 'ok' ? c.okBg : c.critBg, borderWidth: 1, borderColor: t.tone === 'ok' ? c.ok : c.crit, borderRadius: 18, padding: 16, boxShadow: c.shadow }}><Icon name={t.tone === 'ok' ? 'check-circle' : 'alert-circle'} color={t.tone === 'ok' ? c.ok : c.crit} /><T v="strong" style={{ flex: 1 }}>{t.m}</T></Pressable></SafeAreaView> : null}
       <Layer visible={!!a} onClose={() => close(null)}>
         <View style={{ flex: 1, backgroundColor: c.shade, justifyContent: 'center', padding: kb.open ? 12 : 20, paddingBottom: (kb.open ? 12 : 20) + kb.height, paddingTop: kb.open ? 36 : 20 }}>
-          {a ? <View role="dialog" aria-modal style={{ backgroundColor: c.card, borderRadius: 26, padding: kb.tight ? 16 : 22, gap: 12, width: '100%', maxWidth: 440, maxHeight: '100%', alignSelf: 'center' }}>
-            <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ gap: 12, padding: 4 }} keyboardShouldPersistTaps="handled"><T v="h2">{a.title}</T>{a.text && !kb.tight ? <T color={c.mute}>{a.text}</T> : null}
+          {a ? <View role="dialog" aria-modal style={{ backgroundColor: c.card, borderRadius: 26, padding: small ? 16 : 22, gap: 12, width: '100%', maxWidth: 440, maxHeight: '100%', alignSelf: 'center' }}>
+            <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ gap: 12, padding: 4 }} keyboardShouldPersistTaps="handled"><T v="h2">{a.title}</T>{a.text && !small ? <T color={c.mute}>{a.text}</T> : null}
             {a.input ? <Field label={a.input.label} placeholder={a.input.placeholder} value={v} onChangeText={setV} multiline maxLength={1000} hint={v.trim().length < a.input.min ? `Escreva pelo menos ${a.input.min} caracteres.` : undefined} autoFocus /> : null}</ScrollView>
-            <Button title={a.ok} kind={a.danger ? 'danger' : 'main'} disabled={!!a.input && v.trim().length < a.input.min} onPress={() => close(a.input ? v.trim() : 'ok')} />{kb.tight ? null : <Button title="Voltar" kind="ghost" onPress={() => close(null)} />}
+            <Button title={a.ok} kind={a.danger ? 'danger' : 'main'} disabled={!!a.input && v.trim().length < a.input.min} onPress={() => close(a.input ? v.trim() : 'ok')} />{small ? null : <Button title="Voltar" kind="ghost" onPress={() => close(null)} />}
           </View> : null}
         </View>
       </Layer>

@@ -7,6 +7,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
 import { Stack, usePathname, useRouter } from 'expo-router';
+import { NavigationBar } from 'expo-navigation-bar';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -35,6 +36,7 @@ function Routes() {
   if (state === 'carregando') return null;
   return <>
     <StatusBar style={dark || (path === '/' && state === 'fora') || path === '/inicio' || state === 'bloqueado' ? 'light' : 'dark'} />
+    <NavigationBar style={dark ? 'light' : 'dark'} />
     {state === 'bloqueado' && !['/autorizar', '/verificar'].includes(path) ? <LockScreen /> : state === 'fora' && !open ? null :
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>{['pedidos', 'avaliador', 'coordenacao', 'avisos', 'ajuda', 'conta'].map((n) => <Stack.Screen key={n} name={n} options={{ animation: 'none' }} />)}</Stack>}
   </>;

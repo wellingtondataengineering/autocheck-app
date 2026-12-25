@@ -1,0 +1,50 @@
+name: Conferir teclado no Android
+# Instala o app em emuladores, digita nos campos e confere se o teclado não cobre o que está sendo escrito.
+# As fotos ficam nas ramificações fotos-android-*.
+on:
+  workflow_dispatch:
+  push: { branches: ["conferir-teclado"] }
+permissions: { contents: write }
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - run: npm ci
+      - run: npx expo prebuild --platform android --no-install
+        working-directory: apps/mobile
+      - run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64
+        working-directory: apps/mobile/android
+      - uses: actions/upload-artifact@v5
+        with: { name: apk-emulador, path: apps/mobile/android/app/build/outputs/apk/release/app-release.apk, retention-days: 3 }
+  tela:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy: { fail-fast: false, matrix: { include: [{ api: 35, perfil: pixel_6 }, { api: 30, perfil: pixel_2 }] } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: apk-emulador }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: ${{ matrix.perfil }}
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: python3 scripts/conferir-teclado.py app-release.apk
+      - if: always()
+        run: |
+          cd fotos && git init -q && git checkout -q -b fotos && git add -A
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -q -m "Fotos do Android ${{ matrix.api }}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" fotos:fotos-android-${{ matrix.api }}

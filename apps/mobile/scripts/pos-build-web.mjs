@@ -2,6 +2,9 @@
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 const d = 'dist', base = '/autocheck-app';
 let h = readFileSync(`${d}/index.html`, 'utf8').replace(/<html[^>]*>/, '<html lang="pt-BR">').replace(/<title>[^<]*<\/title>/, '<title>AutoCheck</title>');
+// No Chrome do Android, o teclado encolhe a página em vez de cobrir o campo.
+if (!/<meta name="viewport" content="[^"]+"/.test(h)) throw new Error('A página gerada mudou: sem viewport.');
+h = h.replace(/(<meta name="viewport" content="[^"]+)"/, '$1, interactive-widget=resizes-content"');
 h = h.replace('</head>', `<meta name="description" content="O laudo independente antes de você fechar a compra de um carro usado."><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><link rel="apple-touch-icon" href="${base}/icone.png"></head>`)
   .replace(/<noscript>[\s\S]*?<\/noscript>/, '<noscript>Ative o JavaScript para usar a AutoCheck.</noscript>');
 // Abertura com a marca enquanto o app carrega, no lugar da tela em branco. O app remove quando fica pronto.

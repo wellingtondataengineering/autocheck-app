@@ -9,10 +9,12 @@ import { kv, withLock } from './storage';
 
 export type Profile = 'comprador' | 'avaliador' | 'coordenacao';
 interface Saved { access: string; accessExpiresAt: string; refresh: string; me: Me }
+interface SignInOptions { signup?: { name: string; terms: true }; profile?: Profile }
 interface Ctx {
   state: 'carregando' | 'fora' | 'bloqueado' | 'dentro'; me: Me | null; profile: Profile;
   call<K extends OpName>(name: K, input?: OpInput<K>): Promise<OpOutput<K>>;
-  signIn(phone: string, code: string): Promise<Me>; signOut(everywhere?: boolean): Promise<void>; forget(keepWork?: boolean): Promise<void>;
+  /** Responde se o número já tinha conta. */
+  signIn(phone: string, code: string, o?: SignInOptions): Promise<boolean>; signOut(everywhere?: boolean): Promise<void>; forget(keepWork?: boolean): Promise<void>;
   unlock(): Promise<void>; setLock(on: boolean): Promise<void>; setProfile(p: Profile): void; refreshMe(): Promise<void>;
 }
 const C = createContext<Ctx>(null as unknown as Ctx);
@@ -88,9 +90,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Ctx>(() => ({
     state, me, profile, call, unlock, forget, refreshMe,
-    signIn: async (phone, code) => { const r = await raw('auth.verifyCode', null, { phone, code, device }); qc.clear();
+    signIn: async (phone, code, o = {}) => { const r = await raw('auth.verifyCode', null, { phone, code, device, signup: o.signup }); qc.clear();
+      // Outra pessoa neste aparelho: abre no perfil dela, não no de quem usou antes.
+      const p = o.profile ?? (kv.get('dono') === r.me.id ? null : r.me.roles.includes('coordenacao') ? 'coordenacao' : r.me.appraiserStatus ? 'avaliador' : 'comprador');
+      if (p) { kv.set('perfil', p); setProfileState(p); }
       if (kv.get('dono') !== r.me.id) { await clearDrafts(); kv.del('cache:jobs'); kv.set('dono', r.me.id); }
-      await save(r); setState('dentro'); return r.me; },
+      await save(r); setState('dentro'); return !r.isNew; },
     signOut: async (everywhere = false) => { try { await call('auth.logout', { everywhere }); } catch (e) { if (everywhere && e instanceof OfflineError) throw e; } await forget(); },
     setLock: async (on) => {
       if (on) { const k = await bio.createKey(); try { await call('auth.setLock', { lock: k }); } catch (e) { await bio.dropKey(); throw e; } lock.current = k; }

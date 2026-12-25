@@ -12,7 +12,7 @@ export function setup(cfg: Partial<Config> = {}, store: Store = new MemoryStore(
   const pass = (h: number) => { clock.at = new Date(+clock.at + h * 3600e3); };
   const login = async (phone: string) => {
     const r = await core.call('auth.requestCode', null, { phone });
-    return (await core.call('auth.verifyCode', null, { phone, code: r.testCode })).access;
+    return (await core.call('auth.verifyCode', null, { phone, code: r.testCode, signup: { name: 'Pessoa Teste', terms: true } })).access;
   };
   return { core, deps, clock, pass, login, messenger, payments, mem };
 }

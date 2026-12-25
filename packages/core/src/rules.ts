@@ -89,3 +89,6 @@ export function suggestVerdict(st: ItemStatus[]): Verdict {
   if (c >= 3) return 'evitar';
   return c || st.includes('warn') ? 'negociar' : 'comprar';
 }
+
+/** Versão dos Termos e da Política em vigor. Mude a data quando o texto mudar: o app pede novo aceite. */
+export const TERMS_VERSION = '2026-12-25';

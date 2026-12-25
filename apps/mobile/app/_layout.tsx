@@ -20,7 +20,7 @@ import { LockScreen } from '../src/ui/lock';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
 const qc = new QueryClient({ defaultOptions: { queries: { networkMode: 'always', staleTime: 1500, retry: (n, e) => n < 2 && e instanceof OfflineError }, mutations: { networkMode: 'always' } } });
-const OPEN = ['/', '/entrar', '/autorizar', '/verificar', '/documentos', '/ajuda'];
+const OPEN = ['/', '/entrar', '/cadastro', '/autorizar', '/verificar', '/documentos', '/ajuda'];
 export { ErrorBoundary } from '../src/ui/crash';
 
 function Routes() {

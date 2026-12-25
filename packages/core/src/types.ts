@@ -1,7 +1,7 @@
 import type { GroupKey, ItemStatus, OrderStatus, Period, Verdict } from './rules';
 
 export type Role = 'comprador' | 'avaliador' | 'coordenacao';
-export interface User { id: string; phone: string; name: string | null; roles: Role[]; createdAt: string; deletedAt: string | null }
+export interface User { id: string; phone: string; name: string | null; roles: Role[]; termsAt: string | null; termsVersion: string | null; createdAt: string; deletedAt: string | null }
 export interface Otp { id: string; codeHash: string; expiresAt: string; attempts: number; lastSentAt: string; sentCount: number; firstSentAt: string }
 export interface Session {
   id: string; userId: string; device: string; accessHash: string; accessExpiresAt: string; refreshHash: string;

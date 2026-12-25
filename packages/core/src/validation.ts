@@ -7,6 +7,7 @@ export const id = z.string().regex(/^[0-9a-f-]{36}$/, 'Identificador inválido.'
 export const phone = z.string({ error: 'Informe o WhatsApp.' }).transform(onlyDigits)
   .refine((d) => /^[1-9][1-9]9?\d{8}$/.test(d), 'Use DDD + número, ex.: (11) 98765-4321.');
 export const fullName = text('nome e sobrenome', 3, 80).refine((v) => v.split(/\s+/).length >= 2, 'Informe nome e sobrenome.');
+export const signup = z.object({ name: fullName, terms: z.literal(true, { error: 'É preciso aceitar os Termos e a Política de Privacidade.' }) });
 export const byOrder = z.object({ orderId: id });
 export const isoDate = z.string().datetime({ message: 'Data inválida.' });
 

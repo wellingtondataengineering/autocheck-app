@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MemoryStore, ops, reportHtml, seed, TEST_ACCOUNTS, brl, canMove, windowStart, base64ToBytes, ROUTES } from './lib';
 import { approved, car, final, inspect, paid, pic, setup } from './harness';
 
+const signup = { name: 'Pessoa Teste', terms: true } as const;
 const all = (w: any, t: any) => w.deps.store.tx((tx: any) => tx.find(t, {}));
 const balance = async (w: any) => (await all(w, 'ledger')).reduce((s: number, l: any) => s + l.amountCents, 0);
 
@@ -18,23 +19,37 @@ describe('acesso', () => {
     await expect(w.core.call('auth.requestCode', null, { phone })).rejects.toThrow('Aguarde');
     w.pass(0.2); await expect(w.core.call('auth.verifyCode', null, { phone, code: a.testCode })).rejects.toThrow();
     const b = await w.core.call('auth.requestCode', null, { phone });
-    await w.core.call('auth.verifyCode', null, { phone, code: b.testCode });
+    await w.core.call('auth.verifyCode', null, { phone, code: b.testCode, signup });
     await expect(w.core.call('auth.verifyCode', null, { phone, code: b.testCode })).rejects.toThrow();
     for (let i = 0; i < 3; i++) { w.pass(0.02); await w.core.call('auth.requestCode', null, { phone }); }
     w.pass(0.02); await expect(w.core.call('auth.requestCode', null, { phone })).rejects.toThrow('Muitos');
+  });
+  it('entrar não cria conta: avisa e aproveita o mesmo código no cadastro', async () => {
+    const w = setup(), phone = '11977770001', { testCode: code } = await w.core.call('auth.requestCode', null, { phone });
+    await expect(w.core.call('auth.verifyCode', null, { phone, code })).rejects.toMatchObject({ code: 'sem_conta' });
+    expect(await all(w, 'users')).toHaveLength(0);
+    await expect(w.core.call('auth.verifyCode', null, { phone, code, signup: { name: 'Ana', terms: true } })).rejects.toThrow('sobrenome');
+    await expect(w.core.call('auth.verifyCode', null, { phone, code, signup: { name: 'Ana Lima', terms: false as any } })).rejects.toThrow('aceitar');
+    const a = await w.core.call('auth.verifyCode', null, { phone, code, signup: { name: 'Ana Lima', terms: true } });
+    expect(a).toMatchObject({ isNew: true, me: { name: 'Ana Lima', termsOk: true } });
+    expect((await all(w, 'users'))[0].termsAt).toBeTruthy();
+    w.pass(0.1);
+    const again = await w.core.call('auth.requestCode', null, { phone });
+    const b = await w.core.call('auth.verifyCode', null, { phone, code: again.testCode, signup: { name: 'Outro Nome', terms: true } });
+    expect(b).toMatchObject({ isNew: false, me: { id: a.me.id, name: 'Ana Lima' } });
   });
   it('fora do ambiente de teste não revela o código nem simula pagamento', async () => {
     const w = setup({ testMode: false });
     expect((await w.core.call('auth.requestCode', null, { phone: '11977770001' })).testCode).toBeNull();
     const code = /\d{6}/.exec(w.messenger.sent[0]!.text)![0];
-    const s = await w.core.call('auth.verifyCode', null, { phone: '11977770001', code });
+    const s = await w.core.call('auth.verifyCode', null, { phone: '11977770001', code, signup });
     const o = await w.core.call('orders.create', s.access, car);
     await expect(w.core.call('orders.simulatePayment', s.access, { orderId: o.id, approve: true })).rejects.toThrow('permissão');
     await expect(seed(w.deps)).rejects.toThrow('ambiente de teste');
   });
   it('renova a sessão, derruba no reuso do token antigo e exige a biometria', async () => {
     const w = setup(), phone = '11977770001', { testCode } = await w.core.call('auth.requestCode', null, { phone });
-    const s = await w.core.call('auth.verifyCode', null, { phone, code: testCode });
+    const s = await w.core.call('auth.verifyCode', null, { phone, code: testCode, signup });
     const lock = 'k'.repeat(40); await w.core.call('auth.setLock', s.access, { lock });
     await expect(w.core.call('auth.refresh', null, { refresh: s.refresh })).rejects.toThrow('biometria');
     await w.core.call('auth.refresh', null, { refresh: s.refresh, lock }); // resposta perdida na rede

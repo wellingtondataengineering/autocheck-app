@@ -22,7 +22,7 @@ async function call(name: OpName, token: string | null, input: Record<string, un
   const j = await x.json(); if (!x.ok) throw Object.assign(new Error(j.mensagem), { status: x.status }); return j;
 }
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const login = async (phone: string) => { await s.db.exec(`UPDATE otps SET last_sent_at = now() - interval '1 hour', sent_count = 0 WHERE id = '${phone}'`); const { testCode } = await call('auth.requestCode', null, { phone }); return (await call('auth.verifyCode', null, { phone, code: testCode })).access as string; };
+const login = async (phone: string) => { await s.db.exec(`UPDATE otps SET last_sent_at = now() - interval '1 hour', sent_count = 0 WHERE id = '${phone}'`); const { testCode } = await call('auth.requestCode', null, { phone }); return (await call('auth.verifyCode', null, { phone, code: testCode, signup: { name: 'Pessoa Teste', terms: true } })).access as string; };
 const N = (i: number) => TEST_ACCOUNTS[i]!.phone;
 let k = 0; const pic = (x: object) => ({ id: `10000000-0000-4000-8000-${String(++k).padStart(12, '0')}`, kind: 'inspecao', sha256: digest(base64ToBytes(SAMPLE_PHOTO)), mime: 'image/jpeg', takenAt: new Date().toISOString(), base64: SAMPLE_PHOTO, ...x });
 const newOrder = async (bu: string) => {

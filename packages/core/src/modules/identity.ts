@@ -1,18 +1,19 @@
 import { z } from 'zod';
 import { AppError, conflict, unauthorized } from '../errors';
 import { CommitAndFail, op, type Ctx } from '../kernel';
-import { isClosed, onlyDigits } from '../rules';
+import { TERMS_VERSION, isClosed, onlyDigits } from '../rules';
 import type { Role, User } from '../types';
-import { fullName, id, phone } from '../validation';
+import { fullName, id, phone, signup } from '../validation';
 
 const OTP_MIN = 10, OTP_TRIES = 5, COOLDOWN_S = 30, MAX_PER_HOUR = 5;
 const plus = (c: Ctx, ms: number) => new Date(c.at.getTime() + ms).toISOString();
-export interface Me { id: string; phone: string; name: string | null; roles: Role[]; appraiserStatus: string | null; locked: boolean }
-export interface AuthResult { access: string; accessExpiresAt: string; refresh: string; me: Me }
+export interface Me { id: string; phone: string; name: string | null; roles: Role[]; appraiserStatus: string | null; termsOk: boolean; locked: boolean }
+export interface AuthResult { access: string; accessExpiresAt: string; refresh: string; isNew: boolean; me: Me }
+export const acceptTerms = (c: Ctx) => ({ termsAt: c.iso, termsVersion: TERMS_VERSION });
 
 export async function meOf(c: Ctx, u: User, locked = !!c.session?.lockHash): Promise<Me> {
   const a = await c.tx.get('appraisers', u.id);
-  return { id: u.id, phone: u.phone, name: u.name, roles: u.roles, appraiserStatus: a?.status ?? null, locked };
+  return { id: u.id, phone: u.phone, name: u.name, roles: u.roles, appraiserStatus: a?.status ?? null, termsOk: u.termsVersion === TERMS_VERSION, locked };
 }
 export async function addRole(c: Ctx, userId: string, role: Role) {
   const u = await c.tx.get('users', userId, true);
@@ -34,15 +35,21 @@ export const identity = {
     return { minutes: OTP_MIN, testCode: c.config.testMode ? code : null };
   }),
 
-  'auth.verifyCode': op('publico', z.object({ phone, code: z.string().regex(/^\d{6}$/, 'O código tem 6 números.'), device: z.string().trim().max(80).default('Aparelho') }), async (c, i) => {
+  /** Entrar não cria conta. Sem cadastro, o código certo continua valendo para a pessoa se cadastrar em seguida. */
+  'auth.verifyCode': op('publico', z.object({ phone, code: z.string().regex(/^\d{6}$/, 'O código tem 6 números.'), device: z.string().trim().max(80).default('Aparelho'), signup: signup.optional() }), async (c, i) => {
     const bad = new CommitAndFail(new AppError('codigo_incorreto', 'Código incorreto ou vencido. Confira a mensagem ou peça outro.', 401));
     const o = await c.tx.get('otps', i.phone, true);
     if (!o || o.expiresAt <= c.iso || o.attempts >= OTP_TRIES) return bad;
     if (o.codeHash !== c.hash(`${i.phone}:${i.code}`)) { await c.tx.update('otps', i.phone, { attempts: o.attempts + 1 }); return bad; }
-    await c.tx.update('otps', i.phone, { expiresAt: c.iso });
     let [u] = await c.tx.find('users', { phone: i.phone });
+    if (!u && !i.signup) {
+      await c.tx.update('otps', i.phone, { expiresAt: plus(c, OTP_MIN * 60e3) });
+      return new CommitAndFail(new AppError('sem_conta', 'Não encontramos uma conta com este número.', 404));
+    }
+    await c.tx.update('otps', i.phone, { expiresAt: c.iso });
     const isNew = !u;
-    u ??= await c.tx.insert('users', { id: c.id(), phone: i.phone, name: null, roles: ['comprador'], createdAt: c.iso, deletedAt: null });
+    if (!u) u = await c.tx.insert('users', { id: c.id(), phone: i.phone, name: i.signup!.name, roles: ['comprador'], ...acceptTerms(c), createdAt: c.iso, deletedAt: null });
+    else if (i.signup) u = await c.tx.update('users', u.id, { ...acceptTerms(c), name: u.name ?? i.signup.name });
     const coord = c.config.coordinatorPhones.map(onlyDigits).includes(i.phone);
     if (coord !== u.roles.includes('coordenacao')) {
       u = await c.tx.update('users', u.id, { roles: coord ? [...u.roles, 'coordenacao'] : u.roles.filter((r) => r !== 'coordenacao') });
@@ -50,9 +57,10 @@ export const identity = {
     const access = c.token(), refresh = c.token(), sid = c.id();
     const accessExpiresAt = plus(c, 15 * 60e3);
     await c.tx.insert('sessions', { id: sid, userId: u.id, device: i.device, accessHash: c.hash(access), accessExpiresAt, refreshHash: c.hash(refresh), prevRefreshHash: null, rotationSeen: true, refreshExpiresAt: plus(c, 60 * 864e5), lockHash: null, revokedAt: null, createdAt: c.iso });
+    if (i.signup) await c.audit('termos_aceitos', u.id, { versao: TERMS_VERSION });
     if (!isNew) await c.notify(u.id, 'Novo acesso à sua conta.', `Entrada feita em: ${i.device}. Se não foi você, saia de todos os aparelhos no menu da conta.`);
     await c.tx.insert('audit', { id: c.id(), actorId: u.id, action: 'acesso', entityId: sid, data: { device: i.device }, createdAt: c.iso });
-    return { access, accessExpiresAt, refresh, me: await meOf(c, u, false) } as AuthResult;
+    return { access, accessExpiresAt, refresh, isNew, me: await meOf(c, u, false) } as AuthResult;
   }),
 
   /**
@@ -71,7 +79,7 @@ export const identity = {
     if (!u || u.deletedAt) throw unauthorized();
     const access = c.token(), refresh = c.token(), accessExpiresAt = plus(c, 15 * 60e3);
     await c.tx.update('sessions', s.id, { accessHash: c.hash(access), accessExpiresAt, refreshHash: c.hash(refresh), prevRefreshHash: h, rotationSeen: false, refreshExpiresAt: plus(c, 60 * 864e5) });
-    return { access, accessExpiresAt, refresh, me: await meOf(c, u, !!s.lockHash) } as AuthResult;
+    return { access, accessExpiresAt, refresh, isNew: false, me: await meOf(c, u, !!s.lockHash) } as AuthResult;
   }),
 
   /** Liga ou desliga a biometria: a sessão passa a exigir uma chave que só a digital ou o rosto libera. */

@@ -28,9 +28,9 @@ export async function seed(deps: Deps): Promise<void> {
   const core: Core = createCore({ ...deps, now: () => at });
   const pass = (min: number) => { at = new Date(+at + min * 60e3); };
   const uuid = () => { const h = digest(deps.random(16)); return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`; };
-  const login = async (phone: string) => {
+  const login = async (phone: string, name: string) => {
     const { testCode } = await core.call('auth.requestCode', null, { phone });
-    return (await core.call('auth.verifyCode', null, { phone, code: testCode, device: 'Exemplo' })).access;
+    return (await core.call('auth.verifyCode', null, { phone, code: testCode, device: 'Exemplo', signup: { name, terms: true } })).access;
   };
   const photo = async (t: string, x: { orderId?: string; groupKey?: GroupKey }) => {
     const id = uuid();
@@ -38,9 +38,9 @@ export async function seed(deps: Deps): Promise<void> {
     return id;
   };
   const [A, B, C] = TEST_ACCOUNTS;
-  let coord = await login(C.phone);
+  let coord = await login(C.phone, C.name);
   await core.call('me.rename', coord, { name: C.name });
-  let ev = await login(B.phone);
+  let ev = await login(B.phone, B.name);
   const evId = (await core.call('me.get', ev)).id;
   await core.call('appraiser.register', ev, {
     name: B.name, experience: 'Mais de 10 anos', specialty: 'Mecânica', area: 'Pinheiros', reach: 'Em toda a cidade', availability: ['Manhã', 'Tarde'],
@@ -56,11 +56,11 @@ export async function seed(deps: Deps): Promise<void> {
     await core.call('orders.simulatePayment', t, { orderId: o.id, approve: true });
     return o.id;
   };
-  const buyer = await login(A.phone);
+  const buyer = await login(A.phone, A.name);
   const oid = await order(buyer, A.name, { model: 'Honda Civic EXL', year: 2016, km: 88000, askingCents: 8290000, district: 'Pinheiros' }, day(5), 'manha');
   await core.call('jobs.accept', ev, { orderId: oid, noConflict: true });
   at = new Date(+real - 20 * 3600e3);
-  ev = await login(B.phone); coord = await login(C.phone);
+  ev = await login(B.phone, B.name); coord = await login(C.phone, C.name);
   await core.call('jobs.start', ev, { orderId: oid });
   for (const g of GROUP_KEYS) {
     const [status, note] = NOTES[g];
@@ -75,7 +75,7 @@ export async function seed(deps: Deps): Promise<void> {
   pass(5);
   await core.call('coord.review', coord, { orderId: oid, approve: true });
   at = new Date(+real - 5 * 60e3);
-  const other = await login('11900000004');
+  const other = await login('11900000004', 'Bruno Alves');
   await order(other, 'Rafael Dias', { model: 'Volkswagen Gol 1.0', year: 2018, km: 61000, askingCents: 4850000, district: 'Vila Mariana' }, day(2), 'manha');
   await order(other, 'Rafael Dias', { model: 'Fiat Argo Drive', year: 2020, km: 39000, askingCents: 6790000, district: 'Santo Amaro' }, day(3), 'tarde');
 }

@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import { AppError, conflict, forbidden, notFound } from '../errors';
 import { op, shortCode, type Actor, type Ctx } from '../kernel';
-import { CANCEL_LIMIT_HOURS, PERIODS, PRICE, brl, dateBR, dayInSP, windowStart } from '../rules';
+import { CANCEL_LIMIT_HOURS, PERIODS, PRICE, TERMS_VERSION, brl, dateBR, dayInSP, windowStart } from '../rules';
 import type { Order } from '../types';
 import { byOrder, fullName, newOrder, phone, text } from '../validation';
+import { acceptTerms } from './identity';
 import { moveOrder } from './orders-state';
 import { confirmPayment, payOut, priceOf, refundOrder } from './payments';
 import { reportFor } from './reports';
@@ -55,7 +56,7 @@ export const orders = {
     checkDate(c, i.visitDate, i.period);
     const open = (await c.tx.find('orders', { buyerId: c.user.id, status: ['criado', 'recusado', 'autorizado'] })).length;
     if (open >= 5) throw conflict('Você já tem 5 pedidos aguardando. Conclua ou cancele um deles.');
-    await c.tx.update('users', c.user.id, { name: i.name });
+    await c.tx.update('users', c.user.id, { name: i.name, ...(c.user.termsVersion === TERMS_VERSION ? {} : acceptTerms(c)) });
     const oid = c.id();
     const o = await c.tx.insert('orders', {
       id: oid, code: `AC-${c.iso.slice(0, 4)}-${shortCode(c, 5)}`, buyerId: c.user.id, appraiserId: null, status: 'criado',

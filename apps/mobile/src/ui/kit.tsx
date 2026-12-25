@@ -27,13 +27,6 @@ function Gradient() {
   return <View aria-hidden pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}><Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none"><Defs><LinearGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={c.hero} /><Stop offset="1" stopColor={c.hero2} /></LinearGradient></Defs><Rect width="100" height="100" fill={`url(#${id})`} /></Svg>
     <View style={{ position: 'absolute', right: -70, top: 50, width: 220, height: 220, borderRadius: 110, backgroundColor: 'rgba(255,255,255,.07)' }} /><View style={{ position: 'absolute', left: -60, bottom: -70, width: 180, height: 180, borderRadius: 90, backgroundColor: 'rgba(255,255,255,.06)' }} /></View>;
 }
-/** Carro com selo de conferido. */
-export const CarArt = ({ width = 200 }: { width?: number }) => { const { c } = useTheme(); return (
-  <Svg width={width} height={width * 0.4} viewBox="0 0 220 88" aria-hidden><Rect x={26} y={78} width={168} height={6} rx={3} fill="rgba(0,0,0,.18)" />
-    <Path d="M14 58c0-12 8-16 26-18l22-18c6-5 14-7 24-7h42c10 0 17 3 24 9l18 15c20 2 34 6 36 17v6c0 4-3 6-7 6H21c-4 0-7-3-7-6z" fill="#fff" /><Path d="M68 39l15-13c2-2 5-3 8-3h14v16zM111 23h16c6 0 10 2 14 5l13 11h-43z" fill={c.hero2} opacity={0.85} /><Path d="M14 53h13v6H14zM195 51h11v6h-9z" fill="#ffc94d" />
-    <Circle cx={56} cy={68} r={13} fill="#0b1531" /><Circle cx={56} cy={68} r={5} fill="#fff" /><Circle cx={166} cy={68} r={13} fill="#0b1531" /><Circle cx={166} cy={68} r={5} fill="#fff" />
-    <Circle cx={186} cy={20} r={17} fill="#1fa65a" stroke="#fff" strokeWidth={3} /><Path d="M178.5 20.5l5.5 5.5 10-11" fill="none" stroke="#fff" strokeWidth={3.6} strokeLinecap="round" strokeLinejoin="round" /></Svg>); };
-
 const SIZES = { h1: [26, 32, F.d6], h2: [18, 24, F.d6], big: [32, 40, F.d7], body: [16, 23, F.b4], strong: [16, 23, F.b6], small: [14, 20, F.b4], label: [14, 20, F.b6] } as const;
 export function T({ v = 'body', color, style, children, center, ...p }: { v?: keyof typeof SIZES; color?: string; center?: boolean; style?: StyleProp<TextStyle>; children: ReactNode } & ComponentProps<typeof Text>) {
   const { c } = useTheme(), [fontSize, lineHeight, fontFamily] = SIZES[v];

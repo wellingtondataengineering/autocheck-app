@@ -3,7 +3,8 @@ import { Redirect, useRouter } from 'expo-router';
 import { View } from 'react-native';
 import { useSession } from '../src/lib/session';
 import { ActionCard, ExampleCard, Features, HowItWorks } from '../src/ui/intro';
-import { Button, CarArt, Card, IconTile, Link, Mark, Screen, T } from '../src/ui/kit';
+import { CarArt } from '../src/ui/car-art';
+import { Button, Card, IconTile, Link, Mark, Screen, T } from '../src/ui/kit';
 import { useTheme } from '../src/ui/theme';
 export default function Welcome() {
   const { state } = useSession(), { c } = useTheme(), r = useRouter();

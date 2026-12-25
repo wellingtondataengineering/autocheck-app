@@ -5,6 +5,9 @@ export const PRICE = { inspection: 45000, payout: 31500, history: 3500 } as cons
 export const DISPUTE_HOURS_DEFAULT = 48;
 export const CANCEL_LIMIT_HOURS = 2;
 
+/** Uma única frase sobre o dinheiro, igual em todas as telas. */
+export const HOLD = 'O valor fica retido até você aceitar o laudo ou acabar o prazo de contestação';
+
 export const GROUPS = [
   { key: 'motor', label: 'Motor e vazamentos', short: 'Motor' },
   { key: 'pintura', label: 'Pintura e lataria (medidor de tinta)', short: 'Lataria e pintura' },

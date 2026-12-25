@@ -10,8 +10,8 @@ import { F, useTheme } from './theme';
 
 export type IconName = ComponentProps<typeof Feather>['name'];
 export const Icon = ({ name, size = 18, color }: { name: IconName; size?: number; color?: string }) => { const { c } = useTheme(); return <Feather name={name} size={size} color={color ?? c.mute} aria-hidden importantForAccessibility="no" />; };
-export const Mark = ({ size = 24 }: { size?: number }) => { const { c } = useTheme(); return (
-  <Svg width={size} height={size} viewBox="0 0 24 24"><Path d="M12 2l8 3v6c0 5-3.4 9.3-8 11-4.6-1.7-8-6-8-11V5z" fill={c.main} /><Path d="M8 12.2l2.8 2.8L16.5 9" fill="none" stroke="#fff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" /></Svg>); };
+export const Mark = ({ size = 24, light }: { size?: number; light?: boolean }) => { const { c } = useTheme(); return (
+  <Svg width={size} height={size} viewBox="0 0 24 24"><Path d="M12 2l8 3v6c0 5-3.4 9.3-8 11-4.6-1.7-8-6-8-11V5z" fill={light ? '#fff' : c.main} /><Path d="M8 12.2l2.8 2.8L16.5 9" fill="none" stroke={light ? c.main : '#fff'} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" /></Svg>); };
 
 const SIZES = { h1: [24, 30, F.d6], h2: [18, 24, F.d6], big: [32, 40, F.d7], body: [16, 23, F.b4], strong: [16, 23, F.b6], small: [14, 20, F.b4], label: [14, 20, F.b6] } as const;
 export function T({ v = 'body', color, style, children, center, ...p }: { v?: keyof typeof SIZES; color?: string; center?: boolean; style?: StyleProp<TextStyle>; children: ReactNode } & ComponentProps<typeof Text>) {
@@ -91,24 +91,27 @@ export const Empty = ({ icon, title, text }: { icon: IconName; title: string; te
 export const Notice = ({ tone, title, children }: { tone: 'ok' | 'warn' | 'crit' | 'main'; title?: string; children: ReactNode }) => { const { c } = useTheme(), m = { ok: [c.ok, c.okBg], warn: [c.warn, c.warnBg], crit: [c.crit, c.critBg], main: [c.main, c.soft] }[tone]; return <View role={tone === 'crit' ? 'alert' : undefined} style={{ backgroundColor: m[1], borderRadius: 12, padding: 14, gap: 4 }}>{title ? <T v="strong" color={m[0]}>{title}</T> : null}{typeof children === 'string' ? <T>{children}</T> : children}</View>; };
 export const Failure = ({ error, retry }: { error: unknown; retry(): void }) => <Notice tone="crit" title="Não foi possível carregar"><T>{(error as Error)?.message ?? 'Tente de novo.'}</T><Button kind="ghost" title="Tentar de novo" onPress={retry} /></Notice>;
 
-export function Screen({ children, title, eyebrow, back, right, footer, wide, bare }: { children: ReactNode; title?: string; eyebrow?: string; back?: string | true; right?: ReactNode; footer?: ReactNode; wide?: boolean; bare?: boolean }) {
+export function Screen({ children, title, eyebrow, back, right, footer, wide, hero }: { children: ReactNode; title?: string; eyebrow?: string; back?: string | true | (() => void); right?: ReactNode; footer?: ReactNode; wide?: boolean; /** Abertura colorida no lugar do cabeçalho. */ hero?: ReactNode }) {
   const { c } = useTheme(), r = useRouter(), max = wide ? 1000 : 560, box: ViewStyle = { width: '100%', maxWidth: max, alignSelf: 'center' };
   useEffect(() => { if (Platform.OS === 'web') document.title = title ? `${title} · AutoCheck` : 'AutoCheck'; }, [title]);
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>
+    <View style={{ flex: 1, backgroundColor: c.bg }}>{hero ? <SafeAreaView edges={['top']} style={{ backgroundColor: c.main }} /> : null}<SafeAreaView edges={hero ? ['left', 'right', 'bottom'] : undefined} style={{ flex: 1 }}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        {bare ? null : <View style={[box, { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 18, paddingVertical: 10 }]}>
-          {back ? <IconButton icon="chevron-left" label="Voltar" onPress={() => (typeof back === 'string' ? r.navigate(back as never) : r.canGoBack() ? r.back() : r.replace('/'))} /> : null}
+        {hero ? null : <View style={[box, { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 18, paddingVertical: 10 }]}>
+          {back ? <IconButton icon="chevron-left" label="Voltar" onPress={() => (typeof back === 'function' ? back() : typeof back === 'string' ? r.navigate(back as never) : r.canGoBack() ? r.back() : r.replace('/'))} /> : null}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1 }}><Mark /><Text style={{ fontFamily: F.d7, fontSize: 18, color: c.text }}>Auto<Text style={{ color: c.main }}>Check</Text></Text></View>
           {right}
         </View>}
-        <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={[box, { padding: 18, paddingTop: 6, paddingBottom: 32, gap: 14 }]}>
+        <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1 }}>
+          {hero ? <View style={{ backgroundColor: c.main, borderBottomLeftRadius: 28, borderBottomRightRadius: 28 }}><View style={[box, { padding: 22, paddingBottom: 28 }]}>{hero}</View></View> : null}
+          <View style={[box, { padding: 18, paddingTop: hero ? 22 : 6, paddingBottom: 32, gap: 14 }]}>
           {eyebrow || title ? <View style={{ gap: 4 }}>{eyebrow ? <T v="label" color={c.main}>{eyebrow}</T> : null}{title ? <T v="h1">{title}</T> : null}</View> : null}
           {children}
+          </View>
         </ScrollView>
         {footer ? <View style={{ borderTopWidth: 1, borderColor: c.line, backgroundColor: c.bg }}><View style={[box, { paddingHorizontal: 18, paddingVertical: 12, gap: 8 }]}>{footer}</View></View> : null}
       </KeyboardAvoidingView>
-    </SafeAreaView>);
+    </SafeAreaView></View>);
 }
 export function IconButton({ icon, label, onPress, badge }: { icon: IconName; label: string; onPress(): void; badge?: number }) {
   const { c } = useTheme();

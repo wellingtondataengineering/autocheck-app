@@ -5,6 +5,7 @@ import { AppState, Platform } from 'react-native';
 import * as bio from './biometrics';
 import { OfflineError, raw } from './gateway';
 import { clearDrafts } from './draft';
+import { memo } from './memo';
 import { kv, withLock } from './storage';
 
 export type Profile = 'comprador' | 'avaliador' | 'coordenacao';
@@ -33,7 +34,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   /** keepWork: a sessão caiu sem a pessoa pedir. O que ela ainda não enviou continua no aparelho. */
   const forget = useCallback(async (keepWork = false) => {
     cur.current = null; lock.current = null; await bio.secret.del(); await bio.dropKey();
-    if (!keepWork) { await clearDrafts(); kv.del('cache:jobs'); }
+    if (!keepWork) { await clearDrafts(); kv.del('cache:jobs'); kv.del('novo-pedido'); memo.clear(); }
     qc.clear(); setMe(null); setState('fora');
   }, [qc]);
   const load = async (): Promise<Saved | null> => { const s = await bio.secret.get(); return s ? (JSON.parse(s) as Saved) : null; };
@@ -94,7 +95,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // Outra pessoa neste aparelho: abre no perfil dela, não no de quem usou antes.
       const p = o.profile ?? (kv.get('dono') === r.me.id ? null : r.me.roles.includes('coordenacao') ? 'coordenacao' : r.me.appraiserStatus ? 'avaliador' : 'comprador');
       if (p) { kv.set('perfil', p); setProfileState(p); }
-      if (kv.get('dono') !== r.me.id) { await clearDrafts(); kv.del('cache:jobs'); kv.set('dono', r.me.id); }
+      if (kv.get('dono') !== r.me.id) { await clearDrafts(); kv.del('cache:jobs'); kv.del('novo-pedido'); memo.clear(); kv.set('dono', r.me.id); }
       await save(r); setState('dentro'); return !r.isNew; },
     signOut: async (everywhere = false) => { try { await call('auth.logout', { everywhere }); } catch (e) { if (everywhere && e instanceof OfflineError) throw e; } await forget(); },
     setLock: async (on) => {

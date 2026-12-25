@@ -1,4 +1,4 @@
-import { brl, dateBR, maskPhone, timeBR, type BuyerOrder, type OrderStatus, type Period } from '@autocheck/core';
+import { HOLD, brl, dateBR, maskPhone, timeBR, type BuyerOrder, type OrderStatus, type Period } from '@autocheck/core';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
@@ -8,6 +8,7 @@ import { inviteUrl, share, whatsapp } from '../src/lib/links';
 import { Linking } from 'react-native';
 import { Bullet, Button, Card, Check, Chips, Failure, Loading, Notice, Row, Screen, StatusTag, T, Timeline, useUI } from '../src/ui/kit';
 import { useTheme } from '../src/ui/theme';
+import { TestNext } from '../src/ui/test-next';
 import { VisitPicker, visitLabel } from '../src/ui/visit';
 const FLOW: OrderStatus[] = ['criado', 'autorizado', 'pago', 'aceito', 'em_inspecao', 'em_revisao', 'entregue'];
 export default function OrderPage() {
@@ -29,9 +30,11 @@ function Body({ o, test }: { o: BuyerOrder; test: boolean }) {
     {o.status === 'pago' ? <Notice tone="main" title="Buscando avaliador">Se ninguém aceitar até o horário da visita, você recebe tudo de volta.</Notice> : null}
     {o.status === 'entregue' && o.releaseAt ? <Notice tone="ok" title="Seu laudo está pronto">{`Você pode contestar até ${dateBR(o.releaseAt)}, ${timeBR(o.releaseAt)}.`}</Notice> : null}
     {o.status === 'contestado' ? <Notice tone="warn" title="Contestação em análise">O repasse ao avaliador está retido até a decisão da coordenação.</Notice> : null}
+    {['pago', 'aceito', 'em_inspecao'].includes(o.status) ? <TestNext as="avaliador" orderId={o.id} to={o.status === 'pago' ? '/avaliador' : `/inspecao?id=${o.id}`} /> : null}
+    {['em_revisao', 'contestado'].includes(o.status) ? <TestNext as="coordenacao" orderId={o.id} to={`/caso?id=${o.id}`} /> : null}
     {o.appraiser && !closed ? <Card title="Seu avaliador"><T v="h2">{o.appraiser.name}</T><T color={c.mute}>{o.appraiser.specialty} · {o.appraiser.experience.toLowerCase()} de experiência</T>{o.appraiser.phone ? <Button kind="ghost" icon="phone" title={maskPhone(o.appraiser.phone)} onPress={() => Linking.openURL(`tel:+55${o.appraiser!.phone}`)} /> : null}</Card> : null}
     {!closed ? <Card title="Andamento"><Timeline steps={[
-      { title: 'Vendedor autoriza a visita', state: step(0) }, { title: 'Pagamento protegido', note: 'O valor fica retido até a entrega do laudo', state: step(1) }, { title: 'Avaliador confirmado', state: step(2) },
+      { title: 'Vendedor autoriza a visita', state: step(0) }, { title: 'Pagamento protegido', note: HOLD, state: step(1) }, { title: 'Avaliador confirmado', state: step(2) },
       { title: 'Visita', note: visitLabel(o.visitDate, o.period), state: step(3) }, { title: 'Inspeção no carro', state: step(4) }, { title: 'Revisão da coordenação', state: step(5) }, { title: 'Laudo entregue', state: delivered ? 'done' : 'next' }]} /></Card> : null}
     {['criado', 'recusado', 'autorizado'].includes(o.status) ? <Reschedule o={o} open={o.status === 'recusado'} /> : null}
     <Card title="Detalhes"><Row k="Pedido" v={o.code} /><Row k="Quilometragem" v={`${o.km.toLocaleString('pt-BR')} km`} /><Row k="Local" v={o.address ?? o.district} /><Row k="Visita" v={visitLabel(o.visitDate, o.period)} />{o.history ? <Row k="Histórico" v="Incluído" /> : null}<Row k="Total" v={brl(o.priceCents)} strong /></Card>
@@ -54,7 +57,7 @@ function Pay({ o, test }: { o: BuyerOrder; test: boolean }) {
       {p.checkoutUrl ? <Button title="Pagar com cartão" icon="credit-card" onPress={() => Linking.openURL(p.checkoutUrl!)} /> : null}<T v="small" color={c.mute}>Esta tela atualiza sozinha quando o pagamento for confirmado.</T></>}</Card>;
   return <Card title="Agora: pagamento protegido">{p?.status === 'recusado' ? <Notice tone="crit" title="Pagamento não aprovado">Nada foi cobrado. Tente de novo ou use outra forma.</Notice> : <Notice tone="ok">O vendedor autorizou a visita.</Notice>}
     <T v="big">{brl(o.priceCents)}</T><Chips label="Forma de pagamento" value={method} onChange={setMethod} options={[{ v: 'pix', label: 'Pix' }, { v: 'cartao', label: 'Cartão de crédito' }]} />
-    <Bullet>O valor fica retido e só vai para o avaliador depois do laudo</Bullet><Bullet>Cancelamento com devolução total até 2 horas antes da visita</Bullet><Bullet>Vendedor desmarcou ou avaliador faltou: devolução total</Bullet>
+    <Bullet>{HOLD}</Bullet><Bullet>Cancelamento com devolução total até 2 horas antes da visita</Bullet><Bullet>Vendedor desmarcou ou avaliador faltou: devolução total</Bullet>
     <Check on={ok} onChange={setOk}>Li e concordo com a política de cancelamento e devolução.</Check><Button title={`Pagar ${brl(o.priceCents)}`} icon="lock" disabled={!ok} busy={pay.isPending} onPress={() => pay.mutate({ ...id, method, policy: true })} /></Card>;
 }
 function Reschedule({ o, open: start }: { o: BuyerOrder; open: boolean }) {

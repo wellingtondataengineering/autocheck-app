@@ -5,6 +5,7 @@ import { useAct, useOp } from '../src/lib/hooks';
 import { Button, Card, Failure, Field, Loading, Notice, Row, Screen, StatusTag, T, useUI } from '../src/ui/kit';
 import { ReportBody } from '../src/ui/report';
 import { useTheme } from '../src/ui/theme';
+import { TestNext } from '../src/ui/test-next';
 import { visitLabel } from '../src/ui/visit';
 const ACC: Record<string, string> = { provedor: 'Provedor de pagamento', garantia: 'Garantia', repasse_avaliador: 'Repasse ao avaliador', receita_autocheck: 'Receita AutoCheck', estorno_comprador: 'Devolução ao comprador' };
 export default function Case() {
@@ -13,6 +14,7 @@ export default function Case() {
   if (!o) return <Screen wide back="/coordenacao">{q.isError ? <Failure error={q.error} retry={q.refetch} /> : <Loading />}</Screen>;
   const r = o.reports[0], write = (title: string, text: string, ok: string, danger = false) => ask({ title, text, ok, danger, input: { label: 'Explique a decisão', min: 10 } });
   return <Screen wide back="/coordenacao" eyebrow={o.code} title={`${o.model} ${o.year}`}><StatusTag s={o.status} />
+    {['entregue', 'repassado', 'estornado'].includes(o.status) ? <TestNext as="comprador" orderId={o.id} to={`/pedido?id=${o.id}`} /> : o.status === 'em_inspecao' && r ? <TestNext as="avaliador" orderId={o.id} to={`/inspecao?id=${o.id}`} /> : null}
     {o.status === 'contestado' && o.dispute ? <Card title="Contestação do comprador" style={{ borderColor: c.warn }}><T>{o.dispute.reason}</T><Button title="Manter laudo e liberar repasse" busy={solve.isPending} onPress={async () => { const note = await write('Manter o laudo?', `${brl(o.payoutCents)} vão para o avaliador.`, 'Manter laudo'); if (note) solve.mutate({ ...i, keepReport: true, note }); }} /><Button title="Devolver o valor" kind="danger" onPress={async () => { const note = await write('Devolver o valor?', `${brl(o.priceCents)} voltam para o comprador.`, 'Devolver', true); if (note) solve.mutate({ ...i, keepReport: false, note }); }} /></Card> : null}
     <Card title="Pedido"><Row k="Comprador" v={o.buyerName ?? 'Sem nome'} /><Row k="Avaliador" v={o.appraiserName ?? 'Ainda não definido'} /><Row k="Vendedor" v={o.sellerName ?? 'Ainda não respondeu'} /><Row k="Local" v={o.address ?? o.district} /><Row k="Visita" v={visitLabel(o.visitDate, o.period)} /><Row k="Valor" v={brl(o.priceCents)} strong />{o.closeReason ? <Row k="Encerramento" v={o.closeReason} /> : null}</Card>
     {r ? <><T v="h2">Laudo, versão {r.version}</T><ReportBody r={r} /></> : null}

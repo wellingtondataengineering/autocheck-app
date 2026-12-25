@@ -11,6 +11,7 @@ import { big, kv } from '../src/lib/storage';
 import { Button, Card, Chips, Failure, Field, Loading, Notice, Row, Screen, StatusTag, T, Timeline, useUI } from '../src/ui/kit';
 import { Photo } from '../src/ui/photo';
 import { useTheme } from '../src/ui/theme';
+import { TestNext } from '../src/ui/test-next';
 import { visitLabel } from '../src/ui/visit';
 import { useJobs } from './avaliador';
 export default function Inspection() {
@@ -60,5 +61,5 @@ function Checklist({ j }: { j: Job }) {
 }
 function After({ j }: { j: Job }) {
   const paid = j.status === 'repassado', back = j.status === 'estornado', ok = !!j.deliveredAt;
-  return <Screen back="/avaliador" title={`${j.model} ${j.year}`}><StatusTag s={j.status} />{back ? <Notice tone="main" title="Encerrada sem repasse">{j.closeReason ?? ''}</Notice> : <Card title={`Repasse de ${brl(j.payoutCents)}`}><Timeline steps={[{ title: 'Laudo enviado', state: 'done' }, { title: 'Revisão da coordenação', note: ok ? 'Laudo validado' : 'Conferindo itens e fotos', state: ok ? 'done' : 'now' }, { title: 'Prazo do comprador', note: paid ? undefined : j.status === 'contestado' ? 'Laudo contestado, em nova análise' : j.releaseAt ? `Termina em ${dateBR(j.releaseAt)}` : undefined, state: paid ? 'done' : ok ? 'now' : 'next' }, { title: 'Repasse por Pix', note: paid ? 'Enviado para a chave cadastrada' : undefined, state: paid ? 'done' : 'next' }]} /></Card>}</Screen>;
+  return <Screen back="/avaliador" title={`${j.model} ${j.year}`}><StatusTag s={j.status} />{back ? <Notice tone="main" title="Encerrada sem repasse">{j.closeReason ?? ''}</Notice> : <Card title={`Repasse de ${brl(j.payoutCents)}`}><Timeline steps={[{ title: 'Laudo enviado', state: 'done' }, { title: 'Revisão da coordenação', note: ok ? 'Laudo validado' : 'Conferindo itens e fotos', state: ok ? 'done' : 'now' }, { title: 'Prazo do comprador', note: paid ? undefined : j.status === 'contestado' ? 'Laudo contestado, em nova análise' : j.releaseAt ? `Termina em ${dateBR(j.releaseAt)}` : undefined, state: paid ? 'done' : ok ? 'now' : 'next' }, { title: 'Repasse por Pix', note: paid ? 'Enviado para a chave cadastrada' : undefined, state: paid ? 'done' : 'next' }]} /></Card>}{['em_revisao', 'contestado'].includes(j.status) ? <TestNext as="coordenacao" orderId={j.id} to={`/caso?id=${j.id}`} /> : null}</Screen>;
 }

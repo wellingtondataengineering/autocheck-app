@@ -7,25 +7,25 @@ import Feather from '@expo/vector-icons/Feather';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
 import { Stack, usePathname, useRouter } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { OfflineError } from '../src/lib/gateway';
+import { hideSplash, holdSplash } from '../src/lib/splash';
 import { syncAll } from '../src/lib/draft';
 import { SessionProvider, useSession } from '../src/lib/session';
 import { UIProvider } from '../src/ui/kit';
 import { ThemeProvider, useTheme } from '../src/ui/theme';
 import { LockScreen } from '../src/ui/lock';
 
-SplashScreen.preventAutoHideAsync().catch(() => undefined);
+holdSplash();
 const qc = new QueryClient({ defaultOptions: { queries: { networkMode: 'always', staleTime: 1500, retry: (n, e) => n < 2 && e instanceof OfflineError }, mutations: { networkMode: 'always' } } });
-const OPEN = ['/', '/entrar', '/cadastro', '/autorizar', '/verificar', '/documentos', '/ajuda'];
+const OPEN = ['/', '/entrar', '/cadastro', '/autorizar', '/verificar', '/documentos', '/ajuda', '/exemplo'];
 export { ErrorBoundary } from '../src/ui/crash';
 
 function Routes() {
   const { state, call } = useSession(), { c, dark } = useTheme(), path = usePathname(), r = useRouter(), open = OPEN.includes(path);
-  useEffect(() => { if (state !== 'carregando') SplashScreen.hideAsync().catch(() => undefined); }, [state]);
+  useEffect(() => { if (state !== 'carregando') hideSplash(); }, [state]);
   useEffect(() => { if (state === 'fora' && !open) r.replace('/'); }, [state, open, r]);
   useEffect(() => {
     if (state !== 'dentro') return;
@@ -34,7 +34,7 @@ function Routes() {
   }, [state, call]);
   if (state === 'carregando') return null;
   return <>
-    <StatusBar style={dark ? 'light' : 'dark'} />
+    <StatusBar style={dark || (path === '/' && state === 'fora') || state === 'bloqueado' ? 'light' : 'dark'} />
     {state === 'bloqueado' && !['/autorizar', '/verificar'].includes(path) ? <LockScreen /> : state === 'fora' && !open ? null :
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }} />}
   </>;

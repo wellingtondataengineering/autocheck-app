@@ -3,6 +3,7 @@ import { createCore } from './app';
 import { base64ToBytes } from './base64';
 import { digest, type Deps } from './kernel';
 import { GROUP_KEYS, dayInSP, type GroupKey, type ItemStatus } from './rules';
+import type { Report } from './types';
 import { SAMPLE_PHOTO } from './sample-photo';
 
 /** Contas de exemplo do ambiente de teste. Pessoas e números fictícios. */
@@ -18,6 +19,16 @@ const NOTES: Record<GroupKey, [ItemStatus, string]> = {
   suspensao: ['nv', 'Sem elevador no local. Avaliação feita só em baixa velocidade.'],
   interior: ['ok', ''], eletrica: ['ok', ''], scanner: ['ok', 'Nenhum código de falha ativo durante a leitura.'], documento: ['ok', ''],
 };
+
+const EXAMPLE = {
+  verdict: 'negociar' as const, summary: 'Carro em bom estado geral, com vazamento de óleo a reparar e sinais de pintura refeita. O custo dos reparos é um argumento para negociar o preço.',
+  repairMinCents: 180000, repairMaxCents: 260000, nextSteps: 'Orçar o reparo do vazamento e usar o valor na negociação.\nPedir ao vendedor a nota do reparo de pintura.\nConsiderar a troca dos pneus no cálculo.',
+};
+/** Laudo fictício mostrado a quem ainda não pediu uma inspeção. Não passa pelo banco. */
+export const exampleReport = (): Report => ({
+  id: 'exemplo', orderId: 'exemplo', version: 1, status: 'validado', ...EXAMPLE, contentHash: '', verifyCode: '', historyText: null, reviewNote: null, reviewedBy: null,
+  submittedAt: new Date().toISOString(), reviewedAt: null, items: GROUP_KEYS.map((groupKey) => ({ groupKey, status: NOTES[groupKey][0], note: NOTES[groupKey][1], fileIds: [] })),
+});
 
 /** Cria os exemplos passando pelas mesmas regras do uso real. */
 export async function seed(deps: Deps): Promise<void> {
@@ -69,8 +80,7 @@ export async function seed(deps: Deps): Promise<void> {
   }
   pass(5);
   await core.call('jobs.submit', ev, {
-    orderId: oid, verdict: 'negociar', summary: 'Carro em bom estado geral, com vazamento de óleo a reparar e sinais de pintura refeita. O custo dos reparos é um argumento para negociar o preço.',
-    repairMinCents: 180000, repairMaxCents: 260000, nextSteps: 'Orçar o reparo do vazamento e usar o valor na negociação.\nPedir ao vendedor a nota do reparo de pintura.\nConsiderar a troca dos pneus no cálculo.',
+    orderId: oid, ...EXAMPLE,
   });
   pass(5);
   await core.call('coord.review', coord, { orderId: oid, approve: true });

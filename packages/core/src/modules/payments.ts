@@ -1,5 +1,5 @@
 import type { Ctx } from '../kernel';
-import { PRICE, brl, windowStart } from '../rules';
+import { HOLD, PRICE, brl, windowStart } from '../rules';
 import type { Account, Order } from '../types';
 import { moveOrder } from './orders-state';
 
@@ -33,7 +33,7 @@ export async function confirmPayment(c: Ctx, ref: string, approved: boolean) {
     return { ok: true };
   }
   await moveOrder(c, o, 'pago', { paidAt: c.iso });
-  await c.notify(o.buyerId, 'Pagamento confirmado.', 'O valor fica retido até a entrega do laudo. Estamos buscando seu avaliador.', o.id);
+  await c.notify(o.buyerId, 'Pagamento confirmado.', `${HOLD}. Estamos buscando seu avaliador.`, o.id);
   return { ok: true };
 }
 

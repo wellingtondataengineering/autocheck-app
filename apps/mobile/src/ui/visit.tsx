@@ -3,9 +3,9 @@ import { Chips } from './kit';
 const WD = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 export const dayLabel = (d: string) => { const t = dayInSP(new Date()), m = dayInSP(new Date(Date.now() + 864e5)), [, mo, da] = d.split('-'); return d === t ? 'Hoje' : d === m ? 'Amanhã' : `${WD[new Date(`${d}T12:00:00Z`).getUTCDay()]}, ${da}/${mo}`; };
 export const visitLabel = (d: string, p: Period) => `${dayLabel(d)} · ${PERIODS[p]}`;
-const ok = (d: string, p: Period) => +windowStart(d, p) > Date.now() + CANCEL_LIMIT_HOURS * 3600e3;
+export const visitOk = (d: string, p: Period) => +windowStart(d, p) > Date.now() + CANCEL_LIMIT_HOURS * 3600e3;
 export function VisitPicker({ date, period, onChange }: { date: string; period: Period | null; onChange(d: string, p: Period | null): void }) {
-  const days = Array.from({ length: 8 }, (_, i) => dayInSP(new Date(Date.now() + i * 864e5))).filter((d) => ok(d, 'tarde')).slice(0, 7);
-  return <><Chips label="Dia da visita" value={date || null} options={days.map((v) => ({ v, label: dayLabel(v) }))} onChange={(d) => onChange(d, period && ok(d, period) ? period : null)} />
-    <Chips label="Período" value={period} options={(Object.keys(PERIODS) as Period[]).map((v) => ({ v, label: PERIODS[v], disabled: !date || !ok(date, v) }))} onChange={(p) => onChange(date, p)} /></>;
+  const days = Array.from({ length: 8 }, (_, i) => dayInSP(new Date(Date.now() + i * 864e5))).filter((d) => visitOk(d, 'tarde')).slice(0, 7);
+  return <><Chips label="Dia da visita" value={date || null} options={days.map((v) => ({ v, label: dayLabel(v) }))} onChange={(d) => onChange(d, period && visitOk(d, period) ? period : null)} />
+    <Chips label="Período" value={period} options={(Object.keys(PERIODS) as Period[]).map((v) => ({ v, label: PERIODS[v], disabled: !date || !visitOk(date, v) }))} onChange={(p) => onChange(date, p)} /></>;
 }

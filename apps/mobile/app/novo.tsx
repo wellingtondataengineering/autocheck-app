@@ -1,15 +1,25 @@
 import { PRICE, brl, newOrder, onlyDigits, type Period } from '@autocheck/core';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useAct } from '../src/lib/hooks';
+import { kv } from '../src/lib/storage';
 import { useSession } from '../src/lib/session';
 import { Bullet, Button, Card, Check, Chips, Field, Link, Notice, Row, Screen, T, useUI } from '../src/ui/kit';
 import { useTheme } from '../src/ui/theme';
-import { VisitPicker } from '../src/ui/visit';
+import { VisitPicker, visitOk } from '../src/ui/visit';
+const KEY = 'novo-pedido';
+const empty = { name: '', model: '', year: '', km: '', asking: '', plate: '', adUrl: '', district: '', city: 'São Paulo' as 'São Paulo' | 'Outra cidade', other: '', date: '', period: null as Period | null, history: false, terms: false };
+/** O pedido começado fica guardado no aparelho até ser criado ou a pessoa sair da conta. */
+function saved(): typeof empty | null {
+  try { const s = kv.get(KEY); if (!s) return null; const f = { ...empty, ...(JSON.parse(s) as Partial<typeof empty>), terms: false }; return f.date && !(f.period ? visitOk(f.date, f.period) : visitOk(f.date, 'tarde')) ? { ...f, date: '', period: null } : f; } catch { return null; }
+}
 export default function NewOrder() {
   const { me } = useSession(), { c } = useTheme(), r = useRouter(), { toast } = useUI();
-  const [f, setF] = useState({ name: me?.name ?? '', model: '', year: '', km: '', asking: '', plate: '', adUrl: '', district: '', city: 'São Paulo' as 'São Paulo' | 'Outra cidade', other: '', date: '', period: null as Period | null, history: false, terms: false });
+  const [old, setOld] = useState(saved), [f, setF] = useState(() => old ?? { ...empty, name: me?.name ?? '' });
+  const started = [f.model, f.year, f.km, f.asking, f.plate, f.adUrl, f.district, f.other, f.date].some(Boolean) || f.history;
+  useEffect(() => { if (started) kv.set(KEY, JSON.stringify(f)); else kv.del(KEY); }, [f, started]);
+  const reset = () => { setF({ ...empty, name: me?.name ?? '' }); setTouched({}); setAll(false); setOld(null); };
   const [touched, setTouched] = useState<Record<string, boolean>>({}), [all, setAll] = useState(false);
   const set = (k: keyof typeof f, v: unknown) => setF((x) => ({ ...x, [k]: v }));
   const create = useAct('orders.create'), wait = useAct('waitlist.join', 'Você está na lista. Avisamos quando chegarmos aí.');
@@ -19,9 +29,10 @@ export default function NewOrder() {
   if (!p.success) for (const i of p.error.issues) errs[String(i.path[0])] ??= i.message;
   const er = (k: string) => (all || touched[k] ? errs[k] : undefined), blur = (k: string) => ({ onBlur: () => setTouched((t) => ({ ...t, [k]: true })), error: er(k) });
   const away = f.city === 'Outra cidade';
-  const send = async () => { setAll(true); if (!p.success) return toast(p.error.issues[0]!.message, 'crit'); const o = await create.mutateAsync(p.data as never).catch(() => null); if (o) r.replace(`/pedido?id=${o.id}`); };
+  const send = async () => { setAll(true); if (!p.success) return toast(p.error.issues[0]!.message, 'crit'); const o = await create.mutateAsync(p.data as never).catch(() => null); if (o) { kv.del(KEY); r.replace(`/pedido?id=${o.id}`); } };
   return <Screen back="/pedidos" title="Pedir inspeção" footer={away ? <Button title="Entrar na lista de espera" busy={wait.isPending} disabled={f.other.trim().length < 2 || wait.isSuccess} onPress={() => wait.mutate({ phone: me!.phone, city: f.other })} /> :
     <>{all && !p.success ? <T v="small" center color={c.crit}>Falta corrigir {Object.keys(errs).length} {Object.keys(errs).length === 1 ? 'campo' : 'campos'}.</T> : null}<Button title="Criar pedido" busy={create.isPending} onPress={send} /></>}>
+    {old ? <Notice tone="main"><T>Guardamos o que você já tinha preenchido.</T><Link title="Começar de novo" onPress={reset} /></Notice> : null}
     <Chips label="Cidade onde o carro está" options={['São Paulo', 'Outra cidade'] as const} value={f.city} onChange={(v) => set('city', v)} />
     {away ? <><Notice tone="main" title="Ainda não atendemos sua cidade">Começamos por São Paulo. Entre na lista e avisamos quando chegarmos aí.</Notice><Field label="Qual cidade?" value={f.other} onChangeText={(v) => set('other', v)} /></> : <>
       {me?.name ? null : <Field label="Seu nome" value={f.name} onChangeText={(v) => set('name', v)} placeholder="Nome e sobrenome" autoComplete="name" {...blur('name')} />}

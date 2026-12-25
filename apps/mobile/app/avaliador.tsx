@@ -1,34 +1,40 @@
-import { STATUS_LABEL, appraiserForm, brl, type Job } from '@autocheck/core';
+import { PRICE, STATUS_LABEL, appraiserForm, brl, type Job } from '@autocheck/core';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import * as bio from '../src/lib/biometrics';
 import { useAct, useOp } from '../src/lib/hooks';
+import { memo } from '../src/lib/memo';
 import { pickDocument, type Shot } from '../src/lib/photo';
 import { useSession } from '../src/lib/session';
 import { kv } from '../src/lib/storage';
 import { HeaderActions } from '../src/ui/header';
-import { Button, Card, Check, Chips, Empty, Failure, Field, Icon, Loading, Notice, Row, Screen, StatusTag, T, useUI } from '../src/ui/kit';
+import { Button, Card, Check, Chips, Empty, Failure, Field, Icon, Loading, Notice, Row, Screen, StatusTag, T, Timeline, useUI } from '../src/ui/kit';
 import { useTheme } from '../src/ui/theme';
+import { InspectionSteps } from '../src/ui/intro';
 import { visitLabel } from '../src/ui/visit';
+export const first = (n?: string | null) => (n ? `, ${n.trim().split(/\s+/)[0]}` : '');
 export function useJobs() {
   const { call, me } = useSession();
   return useQuery({ queryKey: ['jobs.mine'], enabled: !!me?.roles.includes('avaliador'), refetchInterval: 5000, queryFn: async () => { const j = await call('jobs.mine'); kv.set('cache:jobs', JSON.stringify(j)); return j; },
     placeholderData: () => { const s = kv.get('cache:jobs'); return s ? (JSON.parse(s) as Job[]) : undefined; } });
 }
 export default function AppraiserHome() {
-  const { me, refreshMe } = useSession(), q = useOp('appraiser.me'), approved = !!me?.roles.includes('avaliador');
+  const { me, refreshMe } = useSession(), q = useOp('appraiser.me'), { c } = useTheme(), approved = !!me?.roles.includes('avaliador');
   if (approved) return <Jobs />;
   if (q.isError) return <Screen right={<HeaderActions />}><Failure error={q.error} retry={q.refetch} /></Screen>;
   if (q.data === undefined) return <Screen right={<HeaderActions />}><Loading /></Screen>;
   if (q.data?.status === 'aprovado') void refreshMe().catch(() => undefined);
-  if (q.data && q.data.status !== 'recusado') return <Screen title="Cadastro em análise" right={<HeaderActions />}><Notice tone="warn" title="Quase lá">A coordenação confere seus documentos e sua experiência. Você recebe um aviso aqui no app.</Notice></Screen>;
+  if (q.data && q.data.status !== 'recusado') return <Screen title="Cadastro em análise" right={<HeaderActions />}><T color={c.mute}>Olá{first(me?.name)}. Assim que a coordenação liberar, os pedidos perto de você aparecem nesta tela.</T><Card title="Seu cadastro"><Timeline steps={[{ title: 'Cadastro enviado', state: 'done' }, { title: 'Conferência dos documentos', note: 'A coordenação confere seus documentos e sua experiência', state: 'now' }, { title: 'Liberado para inspecionar', note: 'Você recebe um aviso aqui no app', state: 'next' }]} /></Card><InspectionSteps /></Screen>;
   return <Register note={q.data?.reviewNote ?? null} />;
 }
+type Form = { name: string; experience: string | null; specialty: string | null; area: string; reach: string | null; availability: string[]; equipment: string[]; pixKey: string; independent: boolean; protocol: boolean };
 function Register({ note }: { note: string | null }) {
   const { me, call } = useSession(), { c } = useTheme(), { toast } = useUI(), send = useAct('appraiser.register', 'Cadastro enviado para análise.');
-  const [f, setF] = useState({ name: me?.name ?? '', experience: null as string | null, specialty: null as string | null, area: '', reach: null as string | null, availability: [] as string[], equipment: [] as string[], pixKey: '', independent: false, protocol: false }), [docs, setDocs] = useState<(Shot | null)[]>([null, null]), [busy, setBusy] = useState(false), [all, setAll] = useState(false);
+  const kept = memo.get('avaliador') as { f: Form; docs: (Shot | null)[] } | undefined;
+  const [f, setF] = useState<Form>(kept?.f ?? { name: me?.name ?? '', experience: null, specialty: null, area: '', reach: null, availability: [], equipment: [], pixKey: '', independent: false, protocol: false }), [docs, setDocs] = useState<(Shot | null)[]>(kept?.docs ?? [null, null]), [busy, setBusy] = useState(false), [all, setAll] = useState(false);
+  useEffect(() => { memo.set('avaliador', { f, docs }); }, [f, docs]); // Abrir Ajuda ou Avisos não apaga o cadastro.
   const set = (k: keyof typeof f, v: unknown) => setF((x) => ({ ...x, [k]: v })), flip = (k: 'availability' | 'equipment', v: string) => set(k, f[k].includes(v) ? f[k].filter((x) => x !== v) : [...f[k], v]);
   const p = appraiserForm.safeParse({ ...f, docFileIds: docs.filter(Boolean).map((d) => d!.id), experience: f.experience ?? undefined, specialty: f.specialty ?? undefined, reach: f.reach ?? undefined }), errs: Record<string, string> = {};
   if (!p.success) for (const i of p.error.issues) errs[String(i.path[0])] ??= i.message;
@@ -47,13 +53,13 @@ function Register({ note }: { note: string | null }) {
   </Screen>;
 }
 function Jobs() {
-  const r = useRouter(), { c } = useTheme(), { ask, toast } = useUI(), a = useOp('appraiser.me'), open = useOp('jobs.open'), mine = useJobs(), [tab, setTab] = useState<'abertas' | 'minhas' | 'ganhos'>('abertas');
+  const { me } = useSession(), r = useRouter(), { c } = useTheme(), { ask, toast } = useUI(), a = useOp('appraiser.me'), open = useOp('jobs.open'), mine = useJobs(), [tab, setTab] = useState<'abertas' | 'minhas' | 'ganhos'>('abertas');
   const accept = useAct('jobs.accept', 'Inspeção aceita. O endereço já está liberado.'), pix = useAct('appraiser.setPix', 'Chave trocada. Os repasses esperam 24 horas, por segurança.');
   const live = (mine.data ?? []).filter((j) => !['repassado', 'estornado', 'cancelado'].includes(j.status));
   const take = async (o: { id: string; model: string; payoutCents: number }) => { if (await ask({ title: `Aceitar ${o.model}?`, text: `Repasse de ${brl(o.payoutCents)}. Ao aceitar, você declara que não tem vínculo com o vendedor nem com o comprador.`, ok: 'Aceitar e declarar' })) accept.mutate({ orderId: o.id, noConflict: true }, { onSuccess: () => r.push(`/inspecao?id=${o.id}`) }); };
   const change = async () => { const k = await ask({ title: 'Trocar chave Pix', text: 'Os próximos repasses esperam 24 horas depois da troca.', ok: 'Trocar', input: { label: 'Nova chave Pix', min: 5 } }); if (!k) return; if (await bio.confirmIdentity('Confirme para trocar a chave Pix')) pix.mutate({ pixKey: k }); else toast('Troca não confirmada.', 'crit'); };
-  return <Screen title="Inspeções" right={<HeaderActions />}><Chips value={tab} onChange={setTab} options={[{ v: 'abertas', label: `Perto de você (${open.data?.length ?? 0})` }, { v: 'minhas', label: `Minhas (${live.length})` }, { v: 'ganhos', label: 'Ganhos' }]} />
-    {tab === 'abertas' ? (open.isError ? <Failure error={open.error} retry={open.refetch} /> : !open.data ? <Loading /> : !open.data.length ? <Empty icon="map-pin" title="Nenhum pedido agora" text="Novos pedidos aparecem aqui assim que o comprador paga." /> : open.data.map((o) => <Card key={o.id}><View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}><T v="h2" style={{ flex: 1 }}>{o.model} {o.year}</T><T v="h2" color={c.ok}>{brl(o.payoutCents)}</T></View><T color={c.mute}>{o.district} · {o.km.toLocaleString('pt-BR')} km</T><T color={c.mute}>{visitLabel(o.visitDate, o.period)} · cerca de 2 h</T><Button title="Aceitar inspeção" busy={accept.isPending && accept.variables?.orderId === o.id} onPress={() => take(o)} /></Card>)) : null}
+  return <Screen eyebrow={`Olá${first(me?.name)}`} title="Inspeções" right={<HeaderActions />}><Chips value={tab} onChange={setTab} options={[{ v: 'abertas', label: `Perto de você (${open.data?.length ?? 0})` }, { v: 'minhas', label: `Minhas (${live.length})` }, { v: 'ganhos', label: 'Ganhos' }]} />
+    {tab === 'abertas' ? (open.isError ? <Failure error={open.error} retry={open.refetch} /> : !open.data ? <Loading /> : !open.data.length ? <Empty icon="map-pin" title="Nenhum pedido agora" text={`Novos pedidos aparecem aqui assim que o comprador paga. Você recebe ${brl(PRICE.payout)} por inspeção concluída.`} /> : open.data.map((o) => <Card key={o.id}><View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}><T v="h2" style={{ flex: 1 }}>{o.model} {o.year}</T><T v="h2" color={c.ok}>{brl(o.payoutCents)}</T></View><T color={c.mute}>{o.district} · {o.km.toLocaleString('pt-BR')} km</T><T color={c.mute}>{visitLabel(o.visitDate, o.period)} · cerca de 2 h</T><Button title="Aceitar inspeção" busy={accept.isPending && accept.variables?.orderId === o.id} onPress={() => take(o)} /></Card>)) : null}
     {tab === 'minhas' ? (!mine.data ? (mine.isError ? <Failure error={mine.error} retry={mine.refetch} /> : <Loading />) : !mine.data.length ? <Empty icon="clipboard" title="Nenhuma inspeção ainda" text="Aceite um pedido para começar." /> : mine.data.map((j) => <Card key={j.id} label={`${j.model} ${j.year}, ${STATUS_LABEL[j.status]}`} onPress={() => r.push(`/inspecao?id=${j.id}`)}><StatusTag s={j.status} /><T v="h2">{j.model} {j.year}</T><View style={{ flexDirection: 'row', gap: 6 }}><Icon name="calendar" /><T color={c.mute}>{visitLabel(j.visitDate, j.period)}</T></View></Card>)) : null}
     {tab === 'ganhos' ? (!a.data ? <Loading /> : <><Card><T v="label" color={c.mute}>Recebido neste mês</T><T v="big" color={c.ok}>{brl(a.data.monthCents)}</T><Row k="A receber" v={brl(a.data.heldCents)} /><Row k="Inspeções concluídas" v={String(a.data.jobsDone)} /></Card><Card title="Chave Pix"><T v="strong">{a.data.pixKey}</T><Button title="Trocar chave" kind="ghost" busy={pix.isPending} onPress={change} /></Card></>) : null}
   </Screen>;

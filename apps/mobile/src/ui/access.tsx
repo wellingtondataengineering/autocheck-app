@@ -1,12 +1,14 @@
 import { AppError, TEST_ACCOUNTS, maskPhone, onlyDigits, phone as phoneRule, signup } from '@autocheck/core';
-import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { BackHandler, Platform, View } from 'react-native';
 import { IS_LOCAL, raw } from '../lib/gateway';
+import { memo } from '../lib/memo';
 import { useSession, type Profile } from '../lib/session';
 import { Button, Card, Check, Chips, Field, Link, Notice, Screen, T, useUI } from './kit';
 import { useTheme } from './theme';
 
+type Typed = { name: string; phone: string };
 type Step = 'dados' | 'codigo' | 'semconta';
 const TEXT: Record<'comprador' | 'avaliador', [string, string]> = {
   comprador: ['Conta de comprador', 'Leva menos de 1 minuto. Você confirma o número com um código, sem senha.'],
@@ -17,8 +19,10 @@ const TEXT: Record<'comprador' | 'avaliador', [string, string]> = {
 export function Access({ mode, role = 'comprador' }: { mode: 'cadastro' | 'entrar'; role?: 'comprador' | 'avaliador' }) {
   const { signIn, state } = useSession(), { c } = useTheme(), { toast } = useUI(), r = useRouter();
   const [step, setStep] = useState<Step>('dados'), [as, setAs] = useState<'comprador' | 'avaliador'>(role);
-  const [name, setName] = useState(''), [phone, setPhone] = useState(''), [terms, setTerms] = useState(false), [code, setCode] = useState('');
-  const [test, setTest] = useState<string | null>(null), [err, setErr] = useState(''), [show, setShow] = useState(false), [busy, setBusy] = useState(false), [wait, setWait] = useState(0), [examples, setExamples] = useState(false);
+  const [name, setName] = useState(() => (memo.get('acesso') as Typed | undefined)?.name ?? ''), [phone, setPhone] = useState(() => (memo.get('acesso') as Typed | undefined)?.phone ?? ''), [terms, setTerms] = useState(false), [code, setCode] = useState('');
+  const [test, setTest] = useState<string | null>(null), [err, setErr] = useState(''), [show, setShow] = useState(false), [busy, setBusy] = useState(false), [wait, setWait] = useState(0), [examples, setExamples] = useState(false), [asked, setAsked] = useState('');
+  // Só na memória: quem volta para a tela inicial não digita tudo de novo.
+  useEffect(() => { if (state === 'fora') memo.set('acesso', { name, phone } satisfies Typed); }, [name, phone, state]);
   useEffect(() => { if (wait <= 0) return; const t = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(t); }, [wait]);
   useEffect(() => { if (state === 'dentro') r.replace('/'); }, [state, r]);
 
@@ -28,8 +32,8 @@ export function Access({ mode, role = 'comprador' }: { mode: 'cadastro' | 'entra
   const phoneErr = show && !ph.success ? ph.error.issues[0]!.message : undefined;
   const run = async (fn: () => Promise<void>) => { setBusy(true); setErr(''); try { await fn(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } };
 
-  const ask = () => { setShow(true); if (!ph.success || (creating && !form.success)) return; void run(async () => {
-    const x = await raw('auth.requestCode', null, { phone }); setTest(x.testCode); setCode(''); setShow(false); setStep('codigo'); setWait(30);
+  const ask = () => { setShow(true); if (!ph.success || (creating && !form.success)) return; if (wait && asked === phone && step === 'dados') { setShow(false); setErr(''); setStep('codigo'); return; } void run(async () => {
+    const x = await raw('auth.requestCode', null, { phone }); setTest(x.testCode); setAsked(phone); setCode(''); setShow(false); setStep('codigo'); setWait(30);
     toast(x.testCode ? 'Código gerado.' : 'Código enviado para o seu WhatsApp.');
   }); };
   const finish = (v: string) => run(async () => {
@@ -43,7 +47,9 @@ export function Access({ mode, role = 'comprador' }: { mode: 'cadastro' | 'entra
     }
   });
   const create = () => { setShow(true); if (form.success) void finish(code); };
-  const restart = () => { setStep('dados'); setErr(''); setTest(null); setCode(''); setShow(false); };
+  const restart = useCallback(() => { setStep('dados'); setErr(''); setCode(''); setShow(false); }, []);
+  // O botão voltar do Android também volta só uma etapa.
+  useFocusEffect(useCallback(() => { if (Platform.OS !== 'android' || step === 'dados') return; const s = BackHandler.addEventListener('hardwareBackPress', () => { restart(); return true; }); return () => s.remove(); }, [step, restart]));
   const example = (a: (typeof TEST_ACCOUNTS)[number]) => run(async () => {
     const x = await raw('auth.requestCode', null, { phone: a.phone });
     await signIn(a.phone, x.testCode!, { signup: { name: a.name, terms: true }, profile: a.role as Profile });
@@ -59,14 +65,14 @@ export function Access({ mode, role = 'comprador' }: { mode: 'cadastro' | 'entra
   </View>;
   const failure = err ? <Notice tone="crit">{err}</Notice> : null;
 
-  if (step === 'semconta') return <Screen back="/" title="Este número ainda não tem conta" footer={<Button title="Criar conta" busy={busy} onPress={create} />}>
+  if (step === 'semconta') return <Screen back={restart} title="Este número ainda não tem conta" footer={<Button title="Criar conta" busy={busy} onPress={create} />}>
     <T color={c.mute}>Não encontramos uma conta com {maskPhone(phone)}. Confira o número ou crie sua conta agora, sem pedir outro código.</T>
     <Link title="Usar outro número" onPress={restart} />
     <Chips label="Como você vai usar a AutoCheck?" options={[{ v: 'comprador', label: 'Quero inspecionar um carro' }, { v: 'avaliador', label: 'Quero ser avaliador' }]} value={as} onChange={setAs} />
     {person}{consent}{failure}
   </Screen>;
 
-  if (step === 'codigo') return <Screen back="/" title="Digite o código" footer={<Button title={creating ? 'Criar conta' : 'Entrar'} busy={busy} disabled={code.length !== 6} onPress={() => void finish(code)} />}>
+  if (step === 'codigo') return <Screen back={restart} title="Digite o código" footer={<Button title={creating ? 'Criar conta' : 'Entrar'} busy={busy} disabled={code.length !== 6} onPress={() => void finish(code)} />}>
     <T color={c.mute}>{test ? `Código para ${maskPhone(phone)}.` : `Enviamos 6 números para o WhatsApp ${maskPhone(phone)}.`}</T>
     <Field label="Código de 6 números" value={code} onChangeText={(v) => { const x = onlyDigits(v).slice(0, 6); setCode(x); setErr(''); if (x.length === 6 && !busy) void finish(x); }} keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" maxLength={6} autoFocus error={err || undefined} style={{ fontSize: 24, letterSpacing: 8, textAlign: 'center' }} />
     {test ? <Notice tone="main" title="Ambiente de teste"><T>Nenhuma mensagem foi enviada. Seu código é {test}.</T></Notice> : null}

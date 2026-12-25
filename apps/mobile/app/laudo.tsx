@@ -10,6 +10,7 @@ import { Button, Card, Chips, Failure, Loading, Notice, Row, Screen, T, useUI } 
 import { ReportBody } from '../src/ui/report';
 import { useTheme } from '../src/ui/theme';
 const Q = { understood: ['Você entendeu os principais achados?', ['Tudo', 'Quase tudo', 'Pouco']], decision: ['O que você faria com este laudo?', ['Compraria', 'Negociaria', 'Desistiria']], again: ['Contrataria de novo para outro carro?', ['Sim', 'Talvez', 'Não']], price: ['O preço foi…', ['Barato', 'Justo', 'Caro']] } as const;
+const NAME = { understood: 'achados', decision: 'decisão', again: 'nova contratação', price: 'preço' };
 export default function ReportPage() {
   const { id } = useLocalSearchParams<{ id: string }>(), q = useOp('orders.get', { orderId: id }), { c } = useTheme(), { call } = useSession(), { ask, toast } = useUI(), [busy, setBusy] = useState(false), [f, setF] = useState<Record<string, string>>({});
   const accept = useAct('orders.acceptReport', 'Laudo aceito. Obrigado!'), dispute = useAct('orders.dispute', 'Contestação registrada.'), fb = useAct('orders.feedback', 'Obrigado pela sua opinião!');
@@ -25,6 +26,6 @@ export default function ReportPage() {
     <View style={{ flexDirection: 'row', gap: 10 }}><Button style={{ flex: 1 }} kind="ghost" icon="download" title="Baixar PDF" busy={busy} onPress={pdf} /><Button style={{ flex: 1 }} kind="ghost" icon="share-2" title="Compartilhar" onPress={send} /></View>
     <Card title="Quem assina"><Row k="Avaliador" v={o.appraiser?.name ?? ''} /><Row k="Revisão" v="Coordenação AutoCheck" /><Row k="Versão" v={String(r.version)} /><Row k="Código de verificação" v={r.verifyCode} /></Card>
     {o.dispute ? <Card title="Sua contestação"><T>{o.dispute.reason}</T>{o.dispute.resolution ? <Notice tone="main" title={o.dispute.status === 'laudo_mantido' ? 'Laudo mantido' : 'Valor devolvido'}>{o.dispute.resolution}</Notice> : <T color={c.mute}>Em análise pela coordenação.</T>}</Card> : null}
-    {o.feedback ? null : <Card title="O laudo ajudou você?">{(Object.keys(Q) as (keyof typeof Q)[]).map((k) => <Chips key={k} label={Q[k][0]} options={Q[k][1] as readonly string[]} value={f[k] ?? null} onChange={(v) => setF({ ...f, [k]: v })} />)}<Button kind="ghost" title="Enviar respostas" disabled={Object.keys(f).length < 4} busy={fb.isPending} onPress={() => fb.mutate({ orderId: o.id, ...f } as never)} /></Card>}
+    {o.feedback ? null : <Card title="O laudo ajudou você?">{(Object.keys(Q) as (keyof typeof Q)[]).map((k) => <Chips key={k} label={Q[k][0]} options={Q[k][1] as readonly string[]} value={f[k] ?? null} onChange={(v) => setF({ ...f, [k]: v })} />)}<Button kind="ghost" title="Enviar respostas" need={(Object.keys(Q) as (keyof typeof Q)[]).filter((k) => !f[k]).map((k) => NAME[k])} busy={fb.isPending} onPress={() => fb.mutate({ orderId: o.id, ...f } as never)} /></Card>}
   </Screen>;
 }

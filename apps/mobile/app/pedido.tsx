@@ -63,7 +63,7 @@ function Invite({ o, test }: { o: BuyerOrder; test: boolean }) {
 function SellerForm({ o, done }: { o: BuyerOrder; done(): void }) {
   const [name, setName] = useState(o.sellerName ?? ''), [tel, setTel] = useState(o.sellerPhone ? maskPhone(o.sellerPhone) : ''), [mail, setMail] = useState(o.sellerEmail ?? ''), save = useAct('orders.change', 'Dados do vendedor salvos.');
   return <><Field label="Nome do vendedor" value={name} onChangeText={setName} autoComplete="off" /><Field label="WhatsApp do vendedor" value={tel} onChangeText={(v) => setTel(maskPhone(v))} placeholder="(11) 98765-4321" keyboardType="phone-pad" autoComplete="off" /><Field label="E-mail do vendedor (se tiver)" value={mail} onChangeText={setMail} placeholder="nome@exemplo.com" keyboardType="email-address" autoCapitalize="none" autoComplete="off" />
-    <Button title="Salvar" kind="ghost" busy={save.isPending} disabled={name.trim().length < 2} onPress={() => save.mutate({ orderId: o.id, seller: { sellerName: name, sellerPhone: tel || null, sellerEmail: mail.trim() || null } }, { onSuccess: done })} /><Link title="Cancelar" onPress={done} /></>;
+    <Button title="Salvar" kind="ghost" busy={save.isPending} need={name.trim().length < 2 ? ['nome do vendedor'] : []} onPress={() => save.mutate({ orderId: o.id, seller: { sellerName: name, sellerPhone: tel || null, sellerEmail: mail.trim() || null } }, { onSuccess: done })} /><Link title="Cancelar" onPress={done} /></>;
 }
 function Pay({ o, test }: { o: BuyerOrder; test: boolean }) {
   const { c } = useTheme(), { toast } = useUI(), [method, setMethod] = useState<'pix' | 'cartao'>('pix'), [ok, setOk] = useState(false), pay = useAct('orders.pay'), sim = useAct('orders.simulatePayment', (x) => (x.status === 'pago' ? 'Pagamento confirmado.' : undefined));
@@ -75,10 +75,10 @@ function Pay({ o, test }: { o: BuyerOrder; test: boolean }) {
   return <Card title="Agora: pagamento protegido">{p?.status === 'recusado' ? <Notice tone="crit" title="Pagamento não aprovado">Nada foi cobrado. Tente de novo ou use outra forma.</Notice> : <Notice tone="ok">O vendedor autorizou a visita.</Notice>}
     <T v="big">{brl(o.priceCents)}</T><Chips label="Forma de pagamento" value={method} onChange={setMethod} options={[{ v: 'pix', label: 'Pix' }, { v: 'cartao', label: 'Cartão de crédito' }]} />
     <Bullet>{HOLD}</Bullet><Bullet>Cancelamento com devolução total até 2 horas antes da visita</Bullet><Bullet>Vendedor desmarcou ou avaliador faltou: devolução total</Bullet>
-    <Check on={ok} onChange={setOk}>Li e concordo com a política de cancelamento e devolução.</Check><Button title={`Pagar ${brl(o.priceCents)}`} icon="lock" disabled={!ok} busy={pay.isPending} onPress={() => pay.mutate({ ...id, method, policy: true })} /></Card>;
+    <Check on={ok} onChange={setOk}>Li e concordo com a política de cancelamento e devolução.</Check><Button title={`Pagar ${brl(o.priceCents)}`} icon="lock" need={ok ? [] : ['concordar com a política']} busy={pay.isPending} onPress={() => pay.mutate({ ...id, method, policy: true })} /></Card>;
 }
 function Reschedule({ o, open: start }: { o: BuyerOrder; open: boolean }) {
   const [open, setOpen] = useState(start), [d, setD] = useState(''), [p, setP] = useState<Period | null>(null), change = useAct('orders.change', 'Novo horário criado. Envie o convite ao vendedor.');
   if (!open && !start) return <Button title="Mudar dia ou período" kind="ghost" icon="calendar" onPress={() => setOpen(true)} />;
-  return <Card title="Propor outro horário"><VisitPicker date={d} period={p} onChange={(a, b) => { setD(a); setP(b); }} /><T v="small">O vendedor precisa autorizar de novo.</T><Button title="Salvar novo horário" disabled={!d || !p} busy={change.isPending} onPress={() => change.mutate({ orderId: o.id, visitDate: d, period: p! }, { onSuccess: () => setOpen(false) })} /></Card>;
+  return <Card title="Propor outro horário"><VisitPicker date={d} period={p} onChange={(a, b) => { setD(a); setP(b); }} /><T v="small">O vendedor precisa autorizar de novo.</T><Button title="Salvar novo horário" need={[...(d ? [] : ['dia']), ...(p ? [] : ['período'])]} busy={change.isPending} onPress={() => change.mutate({ orderId: o.id, visitDate: d, period: p! }, { onSuccess: () => setOpen(false) })} /></Card>;
 }

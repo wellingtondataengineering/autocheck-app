@@ -7,7 +7,7 @@ import type { Shot } from '../lib/photo';
 import { useStepBack } from '../lib/back';
 import { memo } from '../lib/memo';
 import { useSession, type Profile } from '../lib/session';
-import { Button, Card, Check, Chips, Field, Link, Notice, Screen, T, useUI } from './kit';
+import { Button, Card, Check, Chips, Field, Link, Need, Notice, Screen, T, useUI } from './kit';
 import { PhotoPicker } from './avatar';
 import { useTheme } from './theme';
 
@@ -31,6 +31,7 @@ export function Access({ mode, role = 'comprador' }: { mode: 'cadastro' | 'entra
 
   const creating = mode === 'cadastro' || step === 'semconta';
   const ph = phoneRule.safeParse(phone), form = signup.safeParse({ name, terms });
+  const lack = (withPhone: boolean, withForm: boolean) => [...(withForm && !form.success && form.error.issues.some((i) => i.path[0] === 'name') ? [name.trim() ? 'sobrenome' : 'nome'] : []), ...(withPhone && !ph.success ? ['WhatsApp'] : []), ...(withForm && !terms ? ['termos'] : [])];
   const issue = (k: string) => (show && !form.success ? form.error.issues.find((i) => i.path[0] === k)?.message : undefined);
   const phoneErr = show && !ph.success ? ph.error.issues[0]!.message : undefined;
   const run = async (fn: () => Promise<void>) => { setBusy(true); setErr(''); try { await fn(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } };
@@ -69,14 +70,14 @@ export function Access({ mode, role = 'comprador' }: { mode: 'cadastro' | 'entra
   </View>;
   const failure = err ? <Notice tone="crit">{err}</Notice> : null;
 
-  if (step === 'semconta') return <Screen back={restart} title="Este número ainda não tem conta" footer={<Button title="Criar conta" busy={busy} onPress={create} />}>
+  if (step === 'semconta') return <Screen back={restart} title="Este número ainda não tem conta" footer={<><Need items={lack(false, true)} crit={show} /><Button title="Criar conta" busy={busy} onPress={create} /></>}>
     <T color={c.mute}>Não encontramos uma conta com {maskPhone(phone)}. Confira o número ou crie sua conta agora, sem pedir outro código.</T>
     <Link title="Usar outro número" onPress={restart} />
     <Chips label="Como você vai usar a AutoCheck?" options={[{ v: 'comprador', label: 'Quero inspecionar um carro' }, { v: 'avaliador', label: 'Quero ser avaliador' }]} value={as} onChange={setAs} />
     {person}{consent}{failure}
   </Screen>;
 
-  if (step === 'codigo') return <Screen back={restart} title="Digite o código" footer={<Button title={creating ? 'Criar conta' : 'Entrar'} busy={busy} disabled={code.length !== 6} onPress={() => void finish(code)} />}>
+  if (step === 'codigo') return <Screen back={restart} title="Digite o código" footer={<Button title={creating ? 'Criar conta' : 'Entrar'} busy={busy} need={code.length === 6 ? [] : [code.length ? `mais ${6 - code.length} ${code.length === 5 ? 'número' : 'números'} do código` : 'código de 6 números']} onPress={() => void finish(code)} />}>
     <T color={c.mute}>{test ? `Código para ${maskPhone(phone)}.` : `Enviamos 6 números para o WhatsApp ${maskPhone(phone)}.`}</T>
     <Field label="Código de 6 números" value={code} onChangeText={(v) => { const x = onlyDigits(v).slice(0, 6); setCode(x); setErr(''); if (x.length === 6 && !busy) void finish(x); }} keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" maxLength={6} autoFocus error={err || undefined} style={{ fontSize: 24, letterSpacing: 8, textAlign: 'center' }} />
     {test ? <Notice tone="main" title="Ambiente de teste"><T>Nenhuma mensagem foi enviada. Seu código é {test}.</T></Notice> : null}
@@ -84,11 +85,11 @@ export function Access({ mode, role = 'comprador' }: { mode: 'cadastro' | 'entra
   </Screen>;
 
   const whats = <Field label="Seu WhatsApp" value={phone} onChangeText={(v) => setPhone(maskPhone(v))} placeholder="(11) 98765-4321" keyboardType="phone-pad" autoComplete="tel" error={phoneErr} onSubmitEditing={ask} />;
-  if (mode === 'cadastro') return <Screen back="/" eyebrow={TEXT[role][0]} title="Crie sua conta" footer={<Button title="Continuar" busy={busy} onPress={ask} />}>
+  if (mode === 'cadastro') return <Screen back="/" eyebrow={TEXT[role][0]} title="Crie sua conta" footer={<><Need items={lack(true, true)} crit={show} /><Button title="Continuar" busy={busy} onPress={ask} /></>}>
     <T color={c.mute}>{TEXT[role][1]}</T>{person}{whats}{consent}{failure}
     <Link title="Já tenho conta: entrar" onPress={() => r.replace('/entrar')} />
   </Screen>;
-  return <Screen back="/" title="Entrar na sua conta" footer={<Button title="Receber código" busy={busy} onPress={ask} />}>
+  return <Screen back="/" title="Entrar na sua conta" footer={<><Need items={lack(true, false)} crit={show} /><Button title="Receber código" busy={busy} onPress={ask} /></>}>
     <T color={c.mute}>Informe o WhatsApp do seu cadastro. Enviamos um código, sem senha.</T>{whats}{failure}
     <Link title="Primeira vez aqui? Crie sua conta" onPress={() => r.replace('/cadastro')} />
     {IS_LOCAL ? examples ? <Card title="Ambiente de teste: contas de exemplo"><T v="small" color={c.mute}>Os dados ficam só neste aparelho e nenhum valor é cobrado.</T>{TEST_ACCOUNTS.map((a) => <Button key={a.phone} kind="ghost" title={a.label} disabled={busy} onPress={() => void example(a)} />)}</Card>

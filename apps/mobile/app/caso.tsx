@@ -3,7 +3,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useAct, useOp } from '../src/lib/hooks';
-import { Button, Card, Failure, Field, Loading, Notice, Row, Screen, StatusTag, T, useUI } from '../src/ui/kit';
+import { Button, Card, Failure, Field, Loading, Need, Notice, Row, Screen, StatusTag, T, short, useUI } from '../src/ui/kit';
 import { ReportBody } from '../src/ui/report';
 import { useTheme } from '../src/ui/theme';
 import { TestNext } from '../src/ui/test-next';
@@ -18,7 +18,7 @@ export default function Case() {
   const giveBack = async () => { const note = await write('Devolver o valor?', `${brl(o.priceCents)} voltam para o comprador.`, 'Devolver', true); if (note) solve.mutate({ ...i, keepReport: false, note }); };
   const adjust = async () => { const note = await write('Pedir ajuste', 'O avaliador recebe este texto e envia uma nova versão.', 'Enviar pedido'); if (note) review.mutate({ ...i, approve: false, note }); };
   const noHistory = o.history && h.trim().length < 10;
-  const actions = o.status === 'em_revisao' ? <>{noHistory ? <T v="small" center color={c.mute}>Para validar, preencha o resultado da consulta de histórico.</T> : null}<View style={{ flexDirection: 'row', gap: 10 }}><Button style={{ flex: 1 }} title="Pedir ajuste" kind="ghost" onPress={adjust} /><Button style={{ flex: 1.3 }} title="Validar e entregar" busy={review.isPending} disabled={noHistory} onPress={() => review.mutate({ ...i, approve: true, historyText: h })} /></View></>
+  const actions = o.status === 'em_revisao' ? <>{noHistory ? <Need items={[`consulta de histórico (${short(h, 10)})`]} /> : null}<View style={{ flexDirection: 'row', gap: 10 }}><Button style={{ flex: 1 }} title="Pedir ajuste" kind="ghost" onPress={adjust} /><Button style={{ flex: 1.3 }} title="Validar e entregar" busy={review.isPending} disabled={noHistory} onPress={() => review.mutate({ ...i, approve: true, historyText: h })} /></View></>
     : o.status === 'contestado' && o.dispute ? <View style={{ flexDirection: 'row', gap: 10 }}><Button style={{ flex: 1 }} title="Devolver valor" kind="danger" onPress={giveBack} /><Button style={{ flex: 1 }} title="Manter laudo" busy={solve.isPending} onPress={keep} /></View> : undefined;
   return <Screen wide back="/coordenacao" eyebrow={o.code} title={`${o.model} ${o.year}`} footer={actions}><StatusTag s={o.status} />
     {['entregue', 'repassado', 'estornado'].includes(o.status) ? <TestNext as="comprador" orderId={o.id} to={`/pedido?id=${o.id}`} /> : o.status === 'em_inspecao' && r ? <TestNext as="avaliador" orderId={o.id} to={`/inspecao?id=${o.id}`} /> : null}

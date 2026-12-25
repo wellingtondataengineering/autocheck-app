@@ -12,7 +12,7 @@ import { pickDocument, type Shot } from '../src/lib/photo';
 import { useSession } from '../src/lib/session';
 import { kv } from '../src/lib/storage';
 import { BottomNav } from '../src/ui/nav';
-import { Button, Card, Check, Chips, Empty, Failure, Field, Group, Icon, Link, Loading, Notice, Progress, Row, Screen, StatusTag, T, Timeline, useUI } from '../src/ui/kit';
+import { Button, Card, Check, Chips, Empty, Failure, Field, Group, Icon, Link, Loading, Need, Notice, Progress, Row, Screen, StatusTag, T, Timeline, needs, useUI } from '../src/ui/kit';
 import { useTheme } from '../src/ui/theme';
 import { InspectionSteps } from '../src/ui/intro';
 import { visitLabel } from '../src/ui/visit';
@@ -38,6 +38,7 @@ function useBuyerMode() {
   return useCallback(() => { setProfile('comprador'); r.dismissTo('/inicio'); }, [setProfile, r]);
 }
 const PARTS = [{ title: 'sua experiência', keys: ['name', 'experience', 'specialty', 'docFileIds'] }, { title: 'onde e como você atende', keys: ['area', 'reach', 'availability', 'equipment'] }, { title: 'recebimento e compromisso', keys: ['pixKey', 'independent', 'protocol'] }];
+const LABEL = { name: 'nome', experience: 'experiência', specialty: 'especialidade', area: 'bairro', reach: 'deslocamento', availability: 'disponibilidade', equipment: 'equipamentos', pixKey: 'chave Pix', independent: 'declaração', protocol: 'protocolo' };
 function Register({ note }: { note: string | null }) {
   const { me, call, setPhoto } = useSession(), { c } = useTheme(), { toast } = useUI(), send = useAct('appraiser.register', 'Cadastro enviado para análise.');
   const kept = memo.get('avaliador') as { f: Form; docs: (Shot | null)[]; step: number; face: Shot | null } | undefined;
@@ -60,7 +61,7 @@ function Register({ note }: { note: string | null }) {
     setBusy(true);
     try { for (const d of docs) await call('files.upload', { ...d!, kind: 'documento', mime: 'image/jpeg' }); if (face) await setPhoto(face); await send.mutateAsync(p.data); memo.delete('avaliador'); } catch (e) { if (!send.isError) toast((e as Error).message, 'crit'); } finally { setBusy(false); }
   };
-  return <Screen key={step} back={back} title="Seja um avaliador" nav={<BottomNav />} errorTick={tick} footer={<>{tried > step && bad ? <T v="small" center color={c.crit}>Falta corrigir {bad} {bad === 1 ? 'campo' : 'campos'}.</T> : null}<Button title={step < 2 ? 'Continuar' : 'Enviar para análise'} busy={busy} onPress={() => void next()} /></>}>
+  return <Screen key={step} back={back} title="Seja um avaliador" nav={<BottomNav />} errorTick={tick} footer={<><Need items={needs(PARTS[step]!.keys, errs, { ...LABEL, docFileIds: ['documento', 'comprovante'].filter((_, i) => !docs[i]).join('|') }, { name: f.name, area: f.area, pixKey: f.pixKey }).flatMap((x) => x.split('|'))} crit={tried > step} /><Button title={step < 2 ? 'Continuar' : 'Enviar para análise'} busy={busy} onPress={() => void next()} /></>}>
     <Progress at={step + 1} of={PARTS.length} title={PARTS[step]!.title} />
     {step === 0 ? <><T color={c.mute}>Receba pedidos de inspeção perto de você: {brl(PRICE.payout)} por inspeção concluída.</T>{note ? <Notice tone="crit" title="Cadastro anterior não aprovado">{note}</Notice> : null}
       <PhotoPicker id={me?.photoFileId} shot={face} name={me?.name ?? f.name} hint="Opcional. O comprador vê quem vai até o carro." onPick={setFace} onRemove={face ? () => setFace(null) : undefined} />

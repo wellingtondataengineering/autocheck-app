@@ -6,11 +6,12 @@ import { useStepBack } from '../src/lib/back';
 import { useAct } from '../src/lib/hooks';
 import { kv } from '../src/lib/storage';
 import { useSession } from '../src/lib/session';
-import { Bullet, Button, Card, Check, Chips, Field, Group, Link, Notice, Progress, Row, Screen, T, useUI } from '../src/ui/kit';
+import { Bullet, Button, Card, Check, Chips, Field, Group, Link, Need, Notice, Progress, Row, Screen, T, needs, useUI } from '../src/ui/kit';
 import { useTheme } from '../src/ui/theme';
 import { VisitPicker, visitLabel, visitOk } from '../src/ui/visit';
 const KEY = 'novo-pedido';
 const STEPS = [{ title: 'o carro', keys: ['name', 'model', 'year', 'km', 'askingCents', 'plate', 'adUrl'] }, { title: 'a visita e o vendedor', keys: ['district', 'visitDate', 'period', 'sellerName', 'sellerPhone', 'sellerEmail'] }, { title: 'conferir e pedir', keys: ['terms'] }];
+const LABEL = { name: 'seu nome', model: 'modelo', year: 'ano', km: 'km', askingCents: 'preço', plate: 'placa', adUrl: 'link', district: 'bairro', visitDate: 'dia', period: 'período', sellerName: 'nome do vendedor', sellerPhone: 'WhatsApp', sellerEmail: 'e-mail', terms: 'aceitar os termos' };
 const empty = { name: '', model: '', year: '', km: '', asking: '', plate: '', adUrl: '', district: '', city: 'São Paulo' as 'São Paulo' | 'Outra cidade', other: '', date: '', period: null as Period | null, sName: '', sPhone: '', sMail: '', chat: false, history: false, terms: false };
 /** O pedido começado fica guardado no aparelho até ser criado ou a pessoa sair da conta. */
 function saved(): typeof empty | null {
@@ -34,6 +35,7 @@ export default function NewOrder() {
   if (!f.chat && me && onlyDigits(f.sPhone) === me.phone) errs.sellerPhone = 'Este é o seu número. Informe o do vendedor.';
   const er = (k: string) => (tried > step || touched[k] ? errs[k] : undefined), blur = (k: string) => ({ onBlur: () => setTouched((t) => ({ ...t, [k]: true })), error: er(k) });
   const away = f.city === 'Outra cidade', bad = STEPS[step]!.keys.filter((k) => errs[k]).length;
+  const need = needs(STEPS[step]!.keys, errs, f.sPhone || f.sMail.trim() ? LABEL : { ...LABEL, sellerPhone: 'WhatsApp ou e-mail' }, { name: f.name, model: f.model, year: f.year, km: f.km, askingCents: f.asking, plate: f.plate, adUrl: f.adUrl, district: f.district, sellerName: f.sName, sellerPhone: f.sPhone, sellerEmail: f.sMail });
   const back = useCallback(() => setStep((x) => Math.max(0, x - 1)), []);
   useStepBack(step > 0, back);
   const next = async () => {
@@ -45,8 +47,8 @@ export default function NewOrder() {
     if (o) { kv.del(KEY); r.replace(`/pedido?id=${o.id}`); }
   };
   const Edit = ({ to, what }: { to: number; what: string }) => <Link title={`Alterar ${what}`} onPress={() => setStep(to)} />;
-  return <Screen key={step} back={step ? back : true} title="Pedir inspeção" errorTick={tick} footer={away && !step ? <Button title="Entrar na lista de espera" busy={wait.isPending} disabled={f.other.trim().length < 2 || wait.isSuccess} onPress={() => wait.mutate({ phone: me!.phone, city: f.other })} /> :
-    <>{tried > step && bad ? <T v="small" center color={c.crit}>Falta corrigir {bad} {bad === 1 ? 'campo' : 'campos'}.</T> : null}<Button title={step < 2 ? 'Continuar' : 'Criar pedido'} busy={create.isPending} onPress={() => void next()} /></>}>
+  return <Screen key={step} back={step ? back : true} title="Pedir inspeção" errorTick={tick} footer={away && !step ? <>{wait.isSuccess ? <T v="small" center color={c.mute}>Pronto: você já está na lista. Avisamos quando chegarmos aí.</T> : null}<Button title="Entrar na lista de espera" busy={wait.isPending} disabled={wait.isSuccess} need={f.other.trim().length < 2 ? ['cidade'] : []} onPress={() => wait.mutate({ phone: me!.phone, city: f.other })} /></> :
+    <><Need items={need} crit={tried > step} /><Button title={step < 2 ? 'Continuar' : 'Criar pedido'} busy={create.isPending} onPress={() => void next()} /></>}>
     {away && !step ? null : <Progress at={step + 1} of={STEPS.length} title={STEPS[step]!.title} />}
     {step === 0 ? <>
       {old ? <Notice tone="main"><T>Guardamos o que você já tinha preenchido.</T><Link title="Começar de novo" onPress={reset} /></Notice> : null}

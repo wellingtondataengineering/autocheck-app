@@ -32,7 +32,28 @@ export function T({ v = 'body', color, style, children, center, ...p }: { v?: ke
   const { c } = useTheme(), [fontSize, lineHeight, fontFamily] = SIZES[v];
   return <Text {...(v === 'h1' || v === 'h2' ? { role: 'heading' as const } : {})} {...p} style={[{ fontSize, lineHeight, fontFamily, color: color ?? c.text, textAlign: center ? 'center' : 'left' }, style]}>{children}</Text>;
 }
-export function Button({ title, onPress, kind = 'main', icon, disabled, busy, style }: { title: string; onPress(): void; kind?: 'main' | 'ghost' | 'danger'; icon?: IconName; disabled?: boolean; busy?: boolean; style?: StyleProp<ViewStyle> }) {
+/** Quantas letras faltam para o mínimo. */
+export const short = (v: string, min: number) => { const n = min - v.trim().length; return n === min ? `mín. ${min} letras` : n === 1 ? 'mais 1 letra' : `mais ${n} letras`; };
+export const listing = (x: string[]) => (x.length < 2 ? x.join('') : `${x.slice(0, -1).join(', ')} e ${x[x.length - 1]!}`);
+/** O que falta, com nome. Quem já tem algo digitado, mas inválido, aparece como "(corrigir)". */
+export const needs = (keys: readonly string[], errs: Record<string, string>, label: Record<string, string>, typed: Record<string, unknown> = {}) => keys.filter((k) => errs[k]).map((k) => `${label[k] ?? k}${typed[k] ? ' (corrigir)' : ''}`);
+/** Cabe em uma linha: mostra os primeiros e conta o resto. */
+function brief(x: string[]) {
+  for (let n = x.length; n > 1; n--) { const t = n === x.length ? listing(x) : `${x.slice(0, n).join(', ')} e mais ${x.length - n}`; if (t.length <= 40) return t; }
+  return x.length > 1 ? `${x[0]!} e mais ${x.length - 1}` : x.join('');
+}
+/** Uma linha curta acima do botão de avançar, com o que falta para liberar. */
+export function Need({ items, text, crit }: { items?: string[]; text?: string; crit?: boolean }) {
+  const { c } = useTheme(), msg = text ?? (items?.length ? `Falta: ${brief(items)}` : '');
+  return msg ? <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center' }}><Icon name="alert-circle" size={15} color={crit ? c.crit : c.warn} /><T v="label" color={crit ? c.crit : c.warn} style={{ flexShrink: 1 }}>{msg}</T></View> : null;
+}
+/** `need` lista o que falta: enquanto houver algo, o botão fica apagado com o aviso logo acima. */
+export function Button({ need, style, ...p }: ButtonProps & { need?: string[] }) {
+  if (!need) return <Press {...p} style={style} />;
+  return <View style={[{ gap: 10 }, style]}><Need items={need} /><Press {...p} disabled={p.disabled || !!need.length} /></View>;
+}
+interface ButtonProps { title: string; onPress(): void; kind?: 'main' | 'ghost' | 'danger'; icon?: IconName; disabled?: boolean; busy?: boolean; style?: StyleProp<ViewStyle> }
+function Press({ title, onPress, kind = 'main', icon, disabled, busy, style }: ButtonProps) {
   const { c } = useTheme(), main = kind === 'main', fg = main ? c.onMain : kind === 'danger' ? c.crit : c.text;
   return (
     <Pressable role="button" aria-label={title} aria-disabled={disabled || busy} disabled={disabled || busy} onPress={onPress}
@@ -209,8 +230,8 @@ export function UIProvider({ children }: { children: ReactNode }) {
         <View style={{ flex: 1, backgroundColor: c.shade, justifyContent: 'center', padding: kb.open ? 12 : 20, paddingBottom: (kb.open ? 12 : 20) + kb.height, paddingTop: kb.open ? 36 : 20 }}>
           {a ? <View role="dialog" aria-modal style={{ backgroundColor: c.card, borderRadius: 26, padding: small ? 16 : 22, gap: 12, width: '100%', maxWidth: 440, maxHeight: '100%', alignSelf: 'center' }}>
             <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ gap: 12, padding: 4 }} keyboardShouldPersistTaps="handled"><T v="h2">{a.title}</T>{a.text && !small ? <T color={c.mute}>{a.text}</T> : null}
-            {a.input ? <Field label={a.input.label} placeholder={a.input.placeholder} value={v} onChangeText={setV} multiline maxLength={1000} hint={v.trim().length < a.input.min ? `Escreva pelo menos ${a.input.min} caracteres.` : undefined} autoFocus /> : null}</ScrollView>
-            <Button title={a.ok} kind={a.danger ? 'danger' : 'main'} disabled={!!a.input && v.trim().length < a.input.min} onPress={() => close(a.input ? v.trim() : 'ok')} />{small ? null : <Button title="Voltar" kind="ghost" onPress={() => close(null)} />}
+            {a.input ? <Field label={a.input.label} placeholder={a.input.placeholder} value={v} onChangeText={setV} multiline maxLength={1000} autoFocus /> : null}</ScrollView>
+            <Button title={a.ok} kind={a.danger ? 'danger' : 'main'} need={a.input && v.trim().length < a.input.min ? [`texto (${short(v, a.input.min)})`] : []} onPress={() => close(a.input ? v.trim() : 'ok')} />{small ? null : <Button title="Voltar" kind="ghost" onPress={() => close(null)} />}
           </View> : null}
         </View>
       </Layer>

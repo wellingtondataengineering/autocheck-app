@@ -143,13 +143,16 @@ export function Screen({ children, title, eyebrow, back, right, footer, wide, he
   // Teclado: a área de rolagem encolhe e o campo em uso sobe para dentro dela.
   const kb = useKeyboard(), field = useRef<Box | null>(null), offset = useRef(0), late = useRef<ReturnType<typeof setTimeout>>(undefined), last = useRef(kb), area = useRef<Box>(null);
   last.current = kb;
-  const reveal = useCallback((wait: number) => {
+  const reveal = useCallback((wait: number, again = false) => {
     clearTimeout(late.current);
     late.current = setTimeout(() => {
       const f = field.current, a = area.current; if (!f || !a || !last.current.open) return;
       a.measureInWindow((_x, top, _w, h) => f.measureInWindow((_fx, y, _fw, fh) => {
         const over = y + fh + 16 - (top + h), above = y - 12 - top, by = over > 0 ? over : above < 0 ? above : 0;
-        if (by) scroll.current?.scrollTo({ y: Math.max(0, offset.current + by), animated: true });
+        if (Math.abs(by) < 1) return;
+        scroll.current?.scrollTo({ y: Math.max(0, offset.current + by), animated: !again });
+        // Confere depois da animação: se algo a interrompeu, vai direto.
+        if (!again) reveal(450, true);
       }));
     }, wait);
   }, []);

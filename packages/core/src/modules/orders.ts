@@ -80,7 +80,9 @@ export const orders = {
     if (pend) throw conflict('Há um pagamento em andamento para este pedido.');
     if (i.seller) {
       if (o.status === 'autorizado') throw conflict('O vendedor já respondeu ao convite.');
-      checkSeller(c, i.seller.sellerPhone); o = await c.tx.update('orders', o.id, i.seller);
+      checkSeller(c, i.seller.sellerPhone);
+      // Outro vendedor não pode ver o endereço que o anterior informou.
+      o = await c.tx.update('orders', o.id, { ...i.seller, ...(i.seller.sellerPhone === o.sellerPhone ? {} : { address: null }) });
     }
     if (i.history !== undefined) o = await c.tx.update('orders', o.id, { history: i.history, priceCents: priceOf(i.history) });
     if (i.visitDate && i.period) {
@@ -139,7 +141,9 @@ export const orders = {
   'seller.view': op('publico', z.object({ token }), async (c, i) => {
     const o = await bySeller(c, i.token);
     const b = await c.tx.get('users', o.buyerId);
-    return { sellerName: o.sellerName, model: o.model, year: o.year, district: o.district, visitDate: o.visitDate, period: o.period, buyer: b?.name?.split(' ')[0] ?? 'O comprador', status: o.status, expired: +windowStart(o.visitDate, o.period) <= +c.at };
+    const expired = +windowStart(o.visitDate, o.period) <= +c.at, open = o.status === 'criado' && !expired;
+    // Os dados já informados só saem enquanto o convite espera resposta.
+    return { sellerName: open ? o.sellerName : null, sellerPhone: open ? o.sellerPhone : null, address: open ? o.address : null, model: o.model, year: o.year, district: o.district, visitDate: o.visitDate, period: o.period, buyer: b?.name?.split(' ')[0] ?? 'O comprador', status: o.status, expired };
   }),
   'seller.respond': op('publico', z.discriminatedUnion('accept', [
     z.object({ token, accept: z.literal(true), name: fullName, phone, address: text('o endereço onde o carro está', 8, 160), privacy: z.literal(true, { error: 'É preciso concordar com o uso dos dados.' }) }),

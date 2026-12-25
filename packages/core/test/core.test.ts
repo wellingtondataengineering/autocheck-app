@@ -42,13 +42,21 @@ describe('acesso', () => {
     const w = setup(), bu = await w.login('11977770001'), seller = { sellerName: 'Paulo', sellerPhone: '(11) 98888-0009', sellerEmail: ' Paulo@Exemplo.com ' };
     const o = await w.core.call('orders.create', bu, { ...car, ...seller });
     expect(o).toMatchObject({ sellerName: 'Paulo', sellerPhone: '11988880009', sellerEmail: 'paulo@exemplo.com' });
-    const v = await w.core.call('seller.view', null, { token: o.sellerToken }); expect(v.sellerName).toBe('Paulo'); expect(JSON.stringify(v)).not.toMatch(/98888|exemplo/);
+    const v = await w.core.call('seller.view', null, { token: o.sellerToken }); expect(v).toMatchObject({ sellerName: 'Paulo', sellerPhone: '11988880009', address: null }); expect(JSON.stringify(v)).not.toMatch(/exemplo/);
     await expect(w.core.call('orders.create', bu, { ...car, ...seller, sellerPhone: '11977770001' })).rejects.toThrow('seu número');
     await expect(w.core.call('orders.create', bu, { ...car, ...seller, sellerEmail: 'paulo@' })).rejects.toThrow('e-mail');
     expect((await w.core.call('orders.change', bu, { orderId: o.id, seller: { ...seller, sellerPhone: '11988880008', sellerEmail: null } })).sellerPhone).toBe('11988880008');
     const x = await w.core.call('orders.cancel', bu, { orderId: o.id }); expect([x.sellerName, x.sellerPhone, x.sellerEmail]).toEqual([null, null, null]);
     const p = await paid(w, bu, seller); expect(p).toMatchObject({ sellerName: 'Paulo Lima', sellerEmail: 'paulo@exemplo.com' });
+    expect(await w.core.call('seller.view', null, { token: p.sellerToken })).toMatchObject({ sellerName: null, sellerPhone: null, address: null });
     await expect(w.core.call('orders.change', bu, { orderId: p.id, seller })).rejects.toThrow('Depois do pagamento');
+    // Remarcar: o vendedor não digita de novo o que já informou; outro vendedor não vê o endereço dele.
+    const r = await w.core.call('orders.create', bu, { ...car, ...seller });
+    await w.core.call('seller.respond', null, { token: r.sellerToken, accept: true, name: 'Paulo Lima', phone: '11988880009', address: 'Rua Um, 100', privacy: true });
+    const n = await w.core.call('orders.change', bu, { orderId: r.id, visitDate: car.visitDate, period: 'tarde' });
+    expect(await w.core.call('seller.view', null, { token: n.sellerToken })).toMatchObject({ sellerName: 'Paulo Lima', sellerPhone: '11988880009', address: 'Rua Um, 100' });
+    const m = await w.core.call('orders.change', bu, { orderId: r.id, seller: { ...seller, sellerPhone: '11988880007' } });
+    expect(await w.core.call('seller.view', null, { token: m.sellerToken })).toMatchObject({ sellerPhone: '11988880007', address: null });
   });
   it('foto do perfil: troca apaga a antiga, some com a conta e só quem precisa vê', async () => {
     const w = setup(), bu = await w.login('11977770001'), ot = await w.login('11977770002'), { ev, co } = await approved(w), a = pic({ kind: 'perfil' }), b = pic({ kind: 'perfil' });

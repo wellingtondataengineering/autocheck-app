@@ -8,5 +8,5 @@ export async function moveOrder(c: Ctx, o: Order, to: OrderStatus, patch: Partia
   await c.audit('pedido_estado', o.id, { de: o.status, para: to });
   return c.tx.update('orders', o.id, { ...patch, status: to, ...(isClosed(to) ? { closedAt: c.iso } : {}),
     // Quem não autorizou a visita não deixa dados guardados.
-    ...(isClosed(to) && !o.authorizedAt ? { sellerName: null, sellerPhone: null, sellerEmail: null } : {}) });
+    ...(isClosed(to) && !o.authorizedAt ? { sellerName: null, sellerPhone: null, sellerEmail: null, address: null } : {}) });
 }

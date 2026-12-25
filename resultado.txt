@@ -1,0 +1,11 @@
+Performing Streamed Install
+Success
+ok    entrar-whatsapp: campo de 614 a 749, teclado começa em 1169, aberto=True, tela 1080x1920
+ok    pedido-marca: campo de 584 a 719, teclado começa em 1053, aberto=True, tela 1080x1920
+ok    pedido-km: campo de 629 a 764, teclado começa em 1169, aberto=True, tela 1080x1920
+ok    pedido-link: campo de 584 a 719, teclado começa em 1053, aberto=True, tela 1080x1920
+ok    contestar-janela: campo de 495 a 737, teclado começa em 1053, aberto=True, tela 1080x1920
+ok    avaliador-item-1: campo de 476 a 718, teclado começa em 1053, aberto=True, tela 1080x1920
+ok    avaliador-texto-longo: campo de 421 a 718, teclado começa em 1053, aberto=True, tela 1080x1920
+ok    avaliador-ultimo-item: campo de 476 a 719, teclado começa em 1053, aberto=True, tela 1080x1920
+RESULTADO: tudo certo

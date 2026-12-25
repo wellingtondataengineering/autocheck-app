@@ -11,7 +11,7 @@ import { pickDocument, type Shot } from '../src/lib/photo';
 import { useSession } from '../src/lib/session';
 import { kv } from '../src/lib/storage';
 import { BottomNav } from '../src/ui/nav';
-import { Button, Card, Check, Chips, Empty, Failure, Field, Group, Icon, Loading, Notice, Progress, Row, Screen, StatusTag, T, Timeline, useUI } from '../src/ui/kit';
+import { Button, Card, Check, Chips, Empty, Failure, Field, Group, Icon, Link, Loading, Notice, Progress, Row, Screen, StatusTag, T, Timeline, useUI } from '../src/ui/kit';
 import { useTheme } from '../src/ui/theme';
 import { InspectionSteps } from '../src/ui/intro';
 import { visitLabel } from '../src/ui/visit';
@@ -22,15 +22,20 @@ export function useJobs() {
     placeholderData: () => { const s = kv.get('cache:jobs'); return s ? (JSON.parse(s) as Job[]) : undefined; } });
 }
 export default function AppraiserHome() {
-  const { me, refreshMe } = useSession(), q = useOp('appraiser.me'), { c } = useTheme(), approved = !!me?.roles.includes('avaliador');
+  const { me, refreshMe } = useSession(), q = useOp('appraiser.me'), { c } = useTheme(), leave = useBuyerMode(), approved = !!me?.roles.includes('avaliador');
   if (approved) return <Jobs />;
   if (q.isError) return <Screen nav={<BottomNav />}><Failure error={q.error} retry={q.refetch} /></Screen>;
   if (q.data === undefined) return <Screen nav={<BottomNav />}><Loading /></Screen>;
   if (q.data?.status === 'aprovado') void refreshMe().catch(() => undefined);
-  if (q.data && q.data.status !== 'recusado') return <Screen title="Cadastro em análise" nav={<BottomNav />}><T color={c.mute}>Olá{first(me?.name)}. Assim que a coordenação liberar, os pedidos perto de você aparecem nesta tela.</T><Card title="Seu cadastro"><Timeline steps={[{ title: 'Cadastro enviado', state: 'done' }, { title: 'Conferência dos documentos', note: 'A coordenação confere seus documentos e sua experiência', state: 'now' }, { title: 'Liberado para inspecionar', note: 'Você recebe um aviso aqui no app', state: 'next' }]} /></Card><InspectionSteps /></Screen>;
+  if (q.data && q.data.status !== 'recusado') return <Screen title="Cadastro em análise" nav={<BottomNav />}><T color={c.mute}>Olá{first(me?.name)}. Assim que a coordenação liberar, os pedidos perto de você aparecem nesta tela.</T><Card title="Seu cadastro"><Timeline steps={[{ title: 'Cadastro enviado', state: 'done' }, { title: 'Conferência dos documentos', note: 'A coordenação confere seus documentos e sua experiência', state: 'now' }, { title: 'Liberado para inspecionar', note: 'Você recebe um aviso aqui no app', state: 'next' }]} /></Card><InspectionSteps /><Link title="Usar como comprador enquanto isso" onPress={leave} /></Screen>;
   return <Register note={q.data?.reviewNote ?? null} />;
 }
 type Form = { name: string; experience: string | null; specialty: string | null; area: string; reach: string | null; availability: string[]; equipment: string[]; pixKey: string; independent: boolean; protocol: boolean };
+/** Saída para quem desistiu ou está esperando: volta a usar o app como comprador. */
+function useBuyerMode() {
+  const { setProfile } = useSession(), r = useRouter();
+  return useCallback(() => { setProfile('comprador'); if (r.canDismiss()) r.dismissAll(); r.replace('/pedidos'); }, [setProfile, r]);
+}
 const PARTS = [{ title: 'sua experiência', keys: ['name', 'experience', 'specialty', 'docFileIds'] }, { title: 'onde e como você atende', keys: ['area', 'reach', 'availability', 'equipment'] }, { title: 'recebimento e compromisso', keys: ['pixKey', 'independent', 'protocol'] }];
 function Register({ note }: { note: string | null }) {
   const { me, call } = useSession(), { c } = useTheme(), { toast } = useUI(), send = useAct('appraiser.register', 'Cadastro enviado para análise.');
@@ -38,8 +43,8 @@ function Register({ note }: { note: string | null }) {
   const [f, setF] = useState<Form>(kept?.f ?? { name: me?.name ?? '', experience: null, specialty: null, area: '', reach: null, availability: [], equipment: [], pixKey: '', independent: false, protocol: false }), [docs, setDocs] = useState<(Shot | null)[]>(kept?.docs ?? [null, null]);
   const [step, setStep] = useState(kept?.step ?? 0), [tried, setTried] = useState(0), [tick, setTick] = useState(0), [busy, setBusy] = useState(false);
   useEffect(() => { memo.set('avaliador', { f, docs, step }); }, [f, docs, step]); // Trocar de tela não apaga o cadastro.
-  const back = useCallback(() => setStep((x) => Math.max(0, x - 1)), []);
-  useStepBack(step > 0, back);
+  const leave = useBuyerMode(), back = useCallback(() => { if (step) setStep(step - 1); else leave(); }, [step, leave]);
+  useStepBack(true, back);
   const set = (k: keyof typeof f, v: unknown) => setF((x) => ({ ...x, [k]: v })), flip = (k: 'availability' | 'equipment', v: string) => set(k, f[k].includes(v) ? f[k].filter((x) => x !== v) : [...f[k], v]);
   const p = appraiserForm.safeParse({ ...f, docFileIds: docs.filter(Boolean).map((d) => d!.id), experience: f.experience ?? undefined, specialty: f.specialty ?? undefined, reach: f.reach ?? undefined }), errs: Record<string, string> = {};
   if (!p.success) for (const i of p.error.issues) errs[String(i.path[0])] ??= i.message;
@@ -53,13 +58,14 @@ function Register({ note }: { note: string | null }) {
     setBusy(true);
     try { for (const d of docs) await call('files.upload', { ...d!, kind: 'documento', mime: 'image/jpeg' }); await send.mutateAsync(p.data); memo.delete('avaliador'); } catch (e) { if (!send.isError) toast((e as Error).message, 'crit'); } finally { setBusy(false); }
   };
-  return <Screen key={step} back={step ? back : undefined} title="Seja um avaliador" nav={<BottomNav />} errorTick={tick} footer={<>{tried > step && bad ? <T v="small" center color={c.crit}>Falta corrigir {bad} {bad === 1 ? 'campo' : 'campos'}.</T> : null}<Button title={step < 2 ? 'Continuar' : 'Enviar para análise'} busy={busy} onPress={() => void next()} /></>}>
+  return <Screen key={step} back={back} title="Seja um avaliador" nav={<BottomNav />} errorTick={tick} footer={<>{tried > step && bad ? <T v="small" center color={c.crit}>Falta corrigir {bad} {bad === 1 ? 'campo' : 'campos'}.</T> : null}<Button title={step < 2 ? 'Continuar' : 'Enviar para análise'} busy={busy} onPress={() => void next()} /></>}>
     <Progress at={step + 1} of={PARTS.length} title={PARTS[step]!.title} />
     {step === 0 ? <><T color={c.mute}>Receba pedidos de inspeção perto de você: {brl(PRICE.payout)} por inspeção concluída.</T>{note ? <Notice tone="crit" title="Cadastro anterior não aprovado">{note}</Notice> : null}
       {me?.name && !errs.name ? null : <Field label="Nome completo" value={f.name} onChangeText={(v) => set('name', v)} error={er('name')} autoComplete="name" />}
       <Group error={er('experience')}><Chips label="Experiência na área automotiva" options={['Até 5 anos', '5 a 10 anos', 'Mais de 10 anos']} value={f.experience} onChange={(v) => set('experience', v)} /></Group>
       <Group error={er('specialty')}><Chips label="Especialidade" options={['Mecânica', 'Elétrica', 'Lataria e pintura', 'Geral']} value={f.specialty} onChange={(v) => set('specialty', v)} /></Group>
-      <Group error={er('docFileIds')}><T v="label" color={c.mute}>Documentos</T>{['Documento com foto', 'Comprovante de experiência'].map((l, i) => <Button key={l} kind="ghost" icon={docs[i] ? 'check-circle' : 'upload'} title={docs[i] ? `${l}: pronto` : `Enviar ${l.toLowerCase()}`} onPress={() => pick(i)} />)}</Group></> : null}
+      <Group error={er('docFileIds')}><T v="label" color={c.mute}>Documentos</T>{['Documento com foto', 'Comprovante de experiência'].map((l, i) => <Button key={l} kind="ghost" icon={docs[i] ? 'check-circle' : 'upload'} title={docs[i] ? `${l}: pronto` : `Enviar ${l.toLowerCase()}`} onPress={() => pick(i)} />)}</Group>
+      <Link title="Agora não, quero usar como comprador" onPress={leave} /></> : null}
     {step === 1 ? <><Field label="Bairro ou região de base" value={f.area} onChangeText={(v) => set('area', v)} error={er('area')} placeholder="Ex.: Pinheiros" />
       <Group error={er('reach')}><Chips label="Até onde você se desloca" options={['Perto da minha base', 'Na minha zona da cidade', 'Em toda a cidade']} value={f.reach} onChange={(v) => set('reach', v)} /></Group>
       <Group error={er('availability')}><Chips multi label="Disponibilidade" options={['Manhã', 'Tarde', 'Fim de semana']} value={f.availability} onChange={(v) => flip('availability', v)} /></Group>

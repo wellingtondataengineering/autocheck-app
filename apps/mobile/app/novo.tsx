@@ -1,4 +1,4 @@
-import { PRICE, brl, newOrder, onlyDigits, type Period } from '@autocheck/core';
+import { PRICE, brl, maskPhone, newOrder, onlyDigits, type Period } from '@autocheck/core';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
@@ -10,8 +10,8 @@ import { Bullet, Button, Card, Check, Chips, Field, Group, Link, Notice, Progres
 import { useTheme } from '../src/ui/theme';
 import { VisitPicker, visitLabel, visitOk } from '../src/ui/visit';
 const KEY = 'novo-pedido';
-const STEPS = [{ title: 'o carro', keys: ['name', 'model', 'year', 'km', 'askingCents', 'plate', 'adUrl'] }, { title: 'a visita', keys: ['district', 'visitDate', 'period'] }, { title: 'conferir e pedir', keys: ['terms'] }];
-const empty = { name: '', model: '', year: '', km: '', asking: '', plate: '', adUrl: '', district: '', city: 'São Paulo' as 'São Paulo' | 'Outra cidade', other: '', date: '', period: null as Period | null, history: false, terms: false };
+const STEPS = [{ title: 'o carro', keys: ['name', 'model', 'year', 'km', 'askingCents', 'plate', 'adUrl'] }, { title: 'a visita e o vendedor', keys: ['district', 'visitDate', 'period', 'sellerName', 'sellerPhone', 'sellerEmail'] }, { title: 'conferir e pedir', keys: ['terms'] }];
+const empty = { name: '', model: '', year: '', km: '', asking: '', plate: '', adUrl: '', district: '', city: 'São Paulo' as 'São Paulo' | 'Outra cidade', other: '', date: '', period: null as Period | null, sName: '', sPhone: '', sMail: '', chat: false, history: false, terms: false };
 /** O pedido começado fica guardado no aparelho até ser criado ou a pessoa sair da conta. */
 function saved(): typeof empty | null {
   try { const s = kv.get(KEY); if (!s) return null; const f = { ...empty, ...(JSON.parse(s) as Partial<typeof empty>), terms: false }; return f.date && !(f.period ? visitOk(f.date, f.period) : visitOk(f.date, 'tarde')) ? { ...f, date: '', period: null } : f; } catch { return null; }
@@ -19,7 +19,7 @@ function saved(): typeof empty | null {
 export default function NewOrder() {
   const { me } = useSession(), { c } = useTheme(), r = useRouter(), { toast } = useUI();
   const [old, setOld] = useState(saved), [f, setF] = useState(() => old ?? { ...empty, name: me?.name ?? '' });
-  const started = [f.model, f.year, f.km, f.asking, f.plate, f.adUrl, f.district, f.other, f.date].some(Boolean) || f.history;
+  const started = [f.model, f.year, f.km, f.asking, f.plate, f.adUrl, f.district, f.other, f.date, f.sName, f.sPhone, f.sMail].some(Boolean) || f.history;
   useEffect(() => { if (started) kv.set(KEY, JSON.stringify(f)); else kv.del(KEY); }, [f, started]);
   const reset = () => { setF({ ...empty, name: me?.name ?? '' }); setTouched({}); setTried(0); setMore(false); setOld(null); };
   const [touched, setTouched] = useState<Record<string, boolean>>({}), [tried, setTried] = useState(0), [tick, setTick] = useState(0), [step, setStep] = useState(0);
@@ -27,9 +27,11 @@ export default function NewOrder() {
   const set = (k: keyof typeof f, v: unknown) => setF((x) => ({ ...x, [k]: v }));
   const create = useAct('orders.create'), wait = useAct('waitlist.join', 'Você está na lista. Avisamos quando chegarmos aí.');
   const num = (v: string) => (v ? Number(onlyDigits(v)) : undefined);
-  const data = { name: me?.name ?? f.name, model: f.model, year: num(f.year), km: num(f.km), askingCents: f.asking ? num(f.asking)! * 100 : null, plate: f.plate, adUrl: f.adUrl, district: f.district, visitDate: f.date || undefined, period: f.period ?? undefined, history: f.history, terms: f.terms || !!me?.termsOk };
+  const data = { name: me?.name ?? f.name, model: f.model, year: num(f.year), km: num(f.km), askingCents: f.asking ? num(f.asking)! * 100 : null, plate: f.plate, adUrl: f.adUrl, district: f.district, visitDate: f.date || undefined, period: f.period ?? undefined, sellerName: f.sName, sellerPhone: f.chat || !f.sPhone ? null : f.sPhone, sellerEmail: f.chat || !f.sMail.trim() ? null : f.sMail, history: f.history, terms: f.terms || !!me?.termsOk };
   const p = newOrder.safeParse(data), errs: Record<string, string> = {};
   if (!p.success) for (const i of p.error.issues) errs[String(i.path[0])] ??= i.message;
+  if (!f.chat && !f.sPhone && !f.sMail.trim()) errs.sellerPhone = 'Informe o WhatsApp ou o e-mail do vendedor.';
+  if (!f.chat && me && onlyDigits(f.sPhone) === me.phone) errs.sellerPhone = 'Este é o seu número. Informe o do vendedor.';
   const er = (k: string) => (tried > step || touched[k] ? errs[k] : undefined), blur = (k: string) => ({ onBlur: () => setTouched((t) => ({ ...t, [k]: true })), error: er(k) });
   const away = f.city === 'Outra cidade', bad = STEPS[step]!.keys.filter((k) => errs[k]).length;
   const back = useCallback(() => setStep((x) => Math.max(0, x - 1)), []);
@@ -59,10 +61,15 @@ export default function NewOrder() {
     {step === 1 ? <>
       <Field label="Bairro onde o carro está" value={f.district} onChangeText={(v) => set('district', v)} placeholder="Ex.: Pinheiros" {...blur('district')} />
       <Group error={er('visitDate') ?? er('period')}><VisitPicker date={f.date} period={f.period} onChange={(date, period) => setF((x) => ({ ...x, date, period }))} /></Group>
-      <T color={c.mute}>O vendedor recebe um convite com esse horário e pode aceitar ou recusar.</T></> : null}
+      <T v="h2">Para quem vai o convite</T><T color={c.mute}>O vendedor recebe um link com esse horário e pode aceitar ou recusar. Use os dados que estão no anúncio.</T>
+      <Field label="Nome do vendedor" value={f.sName} onChangeText={(v) => set('sName', v)} placeholder="Como aparece no anúncio" autoComplete="off" {...blur('sellerName')} />
+      {f.chat ? null : <><Field label="WhatsApp do vendedor" value={f.sPhone} onChangeText={(v) => set('sPhone', maskPhone(v))} placeholder="(11) 98765-4321" keyboardType="phone-pad" autoComplete="off" {...blur('sellerPhone')} />
+        <Field label="E-mail do vendedor (se tiver)" value={f.sMail} onChangeText={(v) => set('sMail', v)} placeholder="nome@exemplo.com" keyboardType="email-address" autoCapitalize="none" autoComplete="off" {...blur('sellerEmail')} /></>}
+      <Check on={f.chat} onChange={(v) => set('chat', v)}>Só falo com ele pelo chat do anúncio</Check></> : null}
     {step === 2 ? <>
       <Card title="Carro"><T v="h2">{f.model} {f.year}</T><T color={c.mute}>{Number(f.km).toLocaleString('pt-BR')} km{f.plate ? ` · ${f.plate}` : ''}</T><Edit to={0} what="o carro" /></Card>
       <Card title="Visita"><T v="h2">{f.date && f.period ? visitLabel(f.date, f.period) : ''}</T><T color={c.mute}>{f.district}, São Paulo</T><Edit to={1} what="a visita" /></Card>
+      <Card title="Convite ao vendedor"><T v="h2">{f.sName}</T><T color={c.mute}>{f.chat ? 'Pelo chat do anúncio' : [f.sPhone, f.sMail.trim()].filter(Boolean).join(' · ')}</T><Edit to={1} what="o vendedor" /></Card>
       <Check on={f.history} onChange={(v) => set('history', v)}><T v="strong">Adicionar consulta de histórico (+{brl(PRICE.history)})</T><T v="small" color={c.mute}>Débitos, multas, sinistro e leilão.</T></Check>
       <Card title="Preço fechado"><Row k="Inspeção no local" v={brl(PRICE.inspection)} />{f.history ? <Row k="Histórico" v={brl(PRICE.history)} /> : null}<Row k="Total" v={brl(PRICE.inspection + (f.history ? PRICE.history : 0))} strong /><Bullet>Você só paga depois que o vendedor autorizar a visita</Bullet><Bullet>8 grupos verificados, com fotos, scanner OBD-II e medidor de tinta</Bullet><Bullet icon="x" color={c.mute}>Não inclui desmontagem nem garantia contra defeitos futuros</Bullet></Card>
       {me?.termsOk ? null : <Group error={er('terms')}><Check on={f.terms} onChange={(v) => set('terms', v)}>Li e aceito os Termos de Uso e a Política de Privacidade.</Check>

@@ -38,6 +38,18 @@ describe('acesso', () => {
     const b = await w.core.call('auth.verifyCode', null, { phone, code: again.testCode, signup: { name: 'Outro Nome', terms: true } });
     expect(b).toMatchObject({ isNew: false, me: { id: a.me.id, name: 'Ana Lima' } });
   });
+  it('contato do vendedor: convite, correção e apagado se ele não autorizar', async () => {
+    const w = setup(), bu = await w.login('11977770001'), seller = { sellerName: 'Paulo', sellerPhone: '(11) 98888-0009', sellerEmail: ' Paulo@Exemplo.com ' };
+    const o = await w.core.call('orders.create', bu, { ...car, ...seller });
+    expect(o).toMatchObject({ sellerName: 'Paulo', sellerPhone: '11988880009', sellerEmail: 'paulo@exemplo.com' });
+    const v = await w.core.call('seller.view', null, { token: o.sellerToken }); expect(v.sellerName).toBe('Paulo'); expect(JSON.stringify(v)).not.toMatch(/98888|exemplo/);
+    await expect(w.core.call('orders.create', bu, { ...car, ...seller, sellerPhone: '11977770001' })).rejects.toThrow('seu número');
+    await expect(w.core.call('orders.create', bu, { ...car, ...seller, sellerEmail: 'paulo@' })).rejects.toThrow('e-mail');
+    expect((await w.core.call('orders.change', bu, { orderId: o.id, seller: { ...seller, sellerPhone: '11988880008', sellerEmail: null } })).sellerPhone).toBe('11988880008');
+    const x = await w.core.call('orders.cancel', bu, { orderId: o.id }); expect([x.sellerName, x.sellerPhone, x.sellerEmail]).toEqual([null, null, null]);
+    const p = await paid(w, bu, seller); expect(p).toMatchObject({ sellerName: 'Paulo Lima', sellerEmail: 'paulo@exemplo.com' });
+    await expect(w.core.call('orders.change', bu, { orderId: p.id, seller })).rejects.toThrow('Depois do pagamento');
+  });
   it('foto do perfil: troca apaga a antiga, some com a conta e só quem precisa vê', async () => {
     const w = setup(), bu = await w.login('11977770001'), ot = await w.login('11977770002'), { ev, co } = await approved(w), a = pic({ kind: 'perfil' }), b = pic({ kind: 'perfil' });
     const send = async (t: string, f: any) => { await w.core.call('files.upload', t, f); return w.core.call('me.setPhoto', t, { fileId: f.id }); }, see = (t: string, id: string) => w.core.call('files.get', t, { fileId: id });

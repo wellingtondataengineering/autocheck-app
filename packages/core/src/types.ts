@@ -16,7 +16,7 @@ export interface Order {
   id: string; code: string; buyerId: string; appraiserId: string | null; status: OrderStatus;
   model: string; year: number; km: number; askingCents: number | null; plate: string | null; adUrl: string | null;
   district: string; visitDate: string; period: Period; history: boolean; priceCents: number; payoutCents: number;
-  sellerToken: string; sellerName: string | null; sellerPhone: string | null; address: string | null;
+  sellerToken: string; sellerName: string | null; sellerPhone: string | null; sellerEmail?: string | null; address: string | null;
   createdAt: string; authorizedAt: string | null; paidAt: string | null; acceptedAt: string | null; startedAt: string | null;
   submittedAt: string | null; deliveredAt: string | null; releaseAt: string | null; closedAt: string | null; closeReason: string | null;
 }

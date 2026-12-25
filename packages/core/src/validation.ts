@@ -15,6 +15,12 @@ const plate = z.string().trim().transform((v) => v.toUpperCase().replace(/[^A-Z0
   .refine((v) => v === '' || /^[A-Z]{3}\d[A-Z0-9]\d{2}$/.test(v), 'Placa inválida. Ex.: ABC1D23.');
 const url = z.string().trim().max(500).refine((v) => v === '' || /^https?:\/\/[^\s]+\.[^\s]+$/i.test(v), 'O link do anúncio precisa começar com http.');
 
+/** Para quem vai o convite. Sem WhatsApp e sem e-mail, o comprador envia pelo chat do anúncio. */
+export const sellerContact = {
+  sellerName: text('o nome do vendedor', 2, 80).nullable().default(null),
+  sellerPhone: phone.nullable().default(null),
+  sellerEmail: z.string().trim().toLowerCase().max(120).pipe(z.email('Confira o e-mail do vendedor.')).nullable().default(null),
+};
 export const newOrder = z.object({
   name: fullName,
   model: text('a marca e o modelo do carro', 3, 80),
@@ -27,6 +33,7 @@ export const newOrder = z.object({
   visitDate: z.string({ error: 'Escolha o dia da visita.' }).regex(/^\d{4}-\d{2}-\d{2}$/, 'Escolha o dia da visita.'),
   period: z.enum(['manha', 'tarde'], { error: 'Escolha o período da visita.' }),
   history: z.boolean().default(false),
+  ...sellerContact,
   terms: z.literal(true, { error: 'É preciso aceitar os Termos e a Política de Privacidade.' }),
 });
 export type NewOrder = z.input<typeof newOrder>;

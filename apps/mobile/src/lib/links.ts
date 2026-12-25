@@ -5,6 +5,7 @@ const site = () => (Platform.OS === 'web' ? `${location.origin}${location.pathna
 export const inviteUrl = (token: string) => `${site()}/autorizar?t=${token}`;
 export const verifyUrl = (code: string) => `${site()}/verificar?c=${code}`;
 export const whatsapp = (text: string, phone = '') => Linking.openURL(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`);
+export const email = (to: string, subject: string, body: string) => Linking.openURL(`mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`);
 /** Devolve true quando só copiou o texto. */
 export async function share(text: string): Promise<boolean> {
   if (Platform.OS === 'web' && !(navigator as Navigator & { share?: unknown }).share) { await Clipboard.setStringAsync(text); return true; }

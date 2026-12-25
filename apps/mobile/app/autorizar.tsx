@@ -1,6 +1,6 @@
 import { maskPhone, onlyDigits } from '@autocheck/core';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAct, useOp } from '../src/lib/hooks';
 import { useSession } from '../src/lib/session';
 import { Bullet, Button, Card, Check, Failure, Field, Link, Loading, Notice, Screen, T, useUI } from '../src/ui/kit';
@@ -8,7 +8,8 @@ import { useTheme } from '../src/ui/theme';
 import { visitLabel } from '../src/ui/visit';
 export default function Seller() {
   const { t = '' } = useLocalSearchParams<{ t: string }>(), { state } = useSession(), { c } = useTheme(), r = useRouter(), { ask } = useUI(), q = useOp('seller.view', { token: t }, { every: false }), respond = useAct('seller.respond');
-  const [name, setName] = useState(''), [phone, setPhone] = useState(''), [address, setAddress] = useState(''), [ok, setOk] = useState(false), o = q.data;
+  const [name, setName] = useState(''), [phone, setPhone] = useState(''), [address, setAddress] = useState(''), [ok, setOk] = useState(false), o = q.data, known = o?.sellerName;
+  useEffect(() => { if (known) setName((x) => x || known); }, [known]);
   const back = state === 'dentro' ? <Button title="Voltar ao app" kind="ghost" onPress={() => (r.canGoBack() ? r.back() : r.replace('/'))} /> : null;
   if (!o) return <Screen title="Convite para inspeção">{q.isError ? <Failure error={q.error} retry={q.refetch} /> : <Loading />}</Screen>;
   if (o.status !== 'criado' || o.expired) return <Screen title={respond.data?.accepted ? 'Visita autorizada' : 'Convite encerrado'} footer={back}><Notice tone={respond.data?.accepted ? 'ok' : 'main'}>{respond.data?.accepted ? `Obrigado! Já avisamos ${o.buyer}. O avaliador entra em contato antes da visita.` : respond.data ? 'Obrigado por avisar. O comprador pode propor outro horário.' : o.expired ? 'O horário deste convite já passou.' : 'Este convite já foi respondido ou cancelado.'}</Notice></Screen>;

@@ -3,7 +3,7 @@ import { AppError, conflict, forbidden, notFound } from '../errors';
 import { op, shortCode, type Actor, type Ctx } from '../kernel';
 import { CANCEL_LIMIT_HOURS, PERIODS, PRICE, TERMS_VERSION, brl, dateBR, dayInSP, windowStart } from '../rules';
 import type { Order } from '../types';
-import { byOrder, fullName, newOrder, phone, text } from '../validation';
+import { byOrder, fullName, newOrder, phone, sellerContact, text } from '../validation';
 import { acceptTerms } from './identity';
 import { moveOrder } from './orders-state';
 import { confirmPayment, payOut, priceOf, refundOrder } from './payments';
@@ -24,6 +24,7 @@ const checkDate = (c: Ctx, date: string, period: 'manha' | 'tarde') => {
   if (+windowStart(date, period) < +c.at + CANCEL_LIMIT_HOURS * 3600e3) throw new AppError('data', 'Escolha um horário com pelo menos 2 horas de antecedência.');
   if (date > dayInSP(new Date(+c.at + 30 * 864e5))) throw new AppError('data', 'Escolha uma data nos próximos 30 dias.');
 };
+const checkSeller = (c: Actor, p: string | null | undefined) => { if (p && p === c.user.phone) throw new AppError('vendedor', 'Este é o seu número. Informe o WhatsApp do vendedor.'); };
 export const canCancelFree = (o: Pick<Order, 'status' | 'visitDate' | 'period'>, now: Date) =>
   ['criado', 'recusado', 'autorizado', 'pago'].includes(o.status) ||
   (o.status === 'aceito' && +now <= +windowStart(o.visitDate, o.period) - CANCEL_LIMIT_HOURS * 3600e3);
@@ -53,7 +54,7 @@ const token = z.string().min(20).max(80);
 
 export const orders = {
   'orders.create': op('logado', newOrder, async (c, i) => {
-    checkDate(c, i.visitDate, i.period);
+    checkDate(c, i.visitDate, i.period); checkSeller(c, i.sellerPhone);
     const open = (await c.tx.find('orders', { buyerId: c.user.id, status: ['criado', 'recusado', 'autorizado'] })).length;
     if (open >= 5) throw conflict('Você já tem 5 pedidos aguardando. Conclua ou cancele um deles.');
     await c.tx.update('users', c.user.id, { name: i.name, ...(c.user.termsVersion === TERMS_VERSION ? {} : acceptTerms(c)) });
@@ -62,7 +63,7 @@ export const orders = {
       id: oid, code: `AC-${c.iso.slice(0, 4)}-${shortCode(c, 5)}`, buyerId: c.user.id, appraiserId: null, status: 'criado',
       model: i.model, year: i.year, km: i.km, askingCents: i.askingCents, plate: i.plate || null, adUrl: i.adUrl || null, district: i.district,
       visitDate: i.visitDate, period: i.period, history: i.history, priceCents: priceOf(i.history), payoutCents: PRICE.payout,
-      sellerToken: c.token(20), sellerName: null, sellerPhone: null, address: null, createdAt: c.iso, authorizedAt: null, paidAt: null, acceptedAt: null,
+      sellerToken: c.token(20), sellerName: i.sellerName, sellerPhone: i.sellerPhone, sellerEmail: i.sellerEmail, address: null, createdAt: c.iso, authorizedAt: null, paidAt: null, acceptedAt: null,
       startedAt: null, submittedAt: null, deliveredAt: null, releaseAt: null, closedAt: null, closeReason: null,
     });
     await c.audit('pedido_criado', oid, { termos: true });
@@ -72,11 +73,15 @@ export const orders = {
     .map(({ id, code, model, year, district, status, visitDate, period, priceCents, createdAt }) => ({ id, code, model, year, district, status, visitDate, period, priceCents, createdAt }))),
   'orders.get': op('logado', byOrder, async (c, i) => buyerView(c, await myOrder(c, i.orderId))),
   /** Novo horário ou histórico: volta a pedir a autorização do vendedor quando a data muda. */
-  'orders.change': op('logado', byOrder.extend({ visitDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), period: z.enum(['manha', 'tarde']).optional(), history: z.boolean().optional() }), async (c, i) => {
+  'orders.change': op('logado', byOrder.extend({ visitDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), period: z.enum(['manha', 'tarde']).optional(), history: z.boolean().optional(), seller: z.object(sellerContact).optional() }), async (c, i) => {
     let o = await myOrder(c, i.orderId, true);
     if (!['criado', 'recusado', 'autorizado'].includes(o.status)) throw conflict('Depois do pagamento, o pedido não pode ser alterado.');
     const [pend] = await c.tx.find('payments', { orderId: o.id, status: 'pendente' });
     if (pend) throw conflict('Há um pagamento em andamento para este pedido.');
+    if (i.seller) {
+      if (o.status === 'autorizado') throw conflict('O vendedor já respondeu ao convite.');
+      checkSeller(c, i.seller.sellerPhone); o = await c.tx.update('orders', o.id, i.seller);
+    }
     if (i.history !== undefined) o = await c.tx.update('orders', o.id, { history: i.history, priceCents: priceOf(i.history) });
     if (i.visitDate && i.period) {
       checkDate(c, i.visitDate, i.period);
@@ -134,7 +139,7 @@ export const orders = {
   'seller.view': op('publico', z.object({ token }), async (c, i) => {
     const o = await bySeller(c, i.token);
     const b = await c.tx.get('users', o.buyerId);
-    return { model: o.model, year: o.year, district: o.district, visitDate: o.visitDate, period: o.period, buyer: b?.name?.split(' ')[0] ?? 'O comprador', status: o.status, expired: +windowStart(o.visitDate, o.period) <= +c.at };
+    return { sellerName: o.sellerName, model: o.model, year: o.year, district: o.district, visitDate: o.visitDate, period: o.period, buyer: b?.name?.split(' ')[0] ?? 'O comprador', status: o.status, expired: +windowStart(o.visitDate, o.period) <= +c.at };
   }),
   'seller.respond': op('publico', z.discriminatedUnion('accept', [
     z.object({ token, accept: z.literal(true), name: fullName, phone, address: text('o endereço onde o carro está', 8, 160), privacy: z.literal(true, { error: 'É preciso concordar com o uso dos dados.' }) }),

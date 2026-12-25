@@ -1,13 +1,13 @@
-import { HOLD, brl, dateBR, maskPhone, timeBR, type BuyerOrder, type OrderStatus, type Period } from '@autocheck/core';
+import { HOLD, PERIODS, brl, dateBR, maskPhone, timeBR, type BuyerOrder, type OrderStatus, type Period } from '@autocheck/core';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
 import { IS_LOCAL } from '../src/lib/gateway';
 import { useAct, useOp } from '../src/lib/hooks';
-import { inviteUrl, share, whatsapp } from '../src/lib/links';
+import { email, inviteUrl, share, whatsapp } from '../src/lib/links';
 import { Linking, View } from 'react-native';
 import { Avatar } from '../src/ui/avatar';
-import { Bullet, Button, Card, Check, Chips, Failure, Loading, Notice, Row, Screen, StatusTag, T, Timeline, useUI } from '../src/ui/kit';
+import { Bullet, Button, Card, Check, Chips, Failure, Field, Link, Loading, Notice, Row, Screen, StatusTag, T, Timeline, useUI } from '../src/ui/kit';
 import { useTheme } from '../src/ui/theme';
 import { TestNext } from '../src/ui/test-next';
 import { VisitPicker, visitLabel } from '../src/ui/visit';
@@ -42,12 +42,28 @@ function Body({ o, test }: { o: BuyerOrder; test: boolean }) {
     {o.canCancel ? <Button title="Cancelar pedido" kind="danger" busy={cancel.isPending} onPress={stop} /> : null}
   </Screen>;
 }
+/** O convite sai do celular do comprador, que já conversa com o vendedor. */
 function Invite({ o, test }: { o: BuyerOrder; test: boolean }) {
-  const { c } = useTheme(), r = useRouter(), { toast } = useUI(), url = inviteUrl(o.sellerToken);
-  const msg = `Olá! Tenho interesse no ${o.model} ${o.year}. Posso levar um avaliador independente? A inspeção dura cerca de 2 horas. ${visitLabel(o.visitDate, o.period)}, em ${o.district}. Responda por aqui: ${url}`;
-  return <Card title="Agora: peça a autorização do vendedor"><T>O avaliador só vai depois que o vendedor autorizar. Isso evita viagem perdida.</T><T v="small" color={c.mute} style={{ backgroundColor: c.card2, padding: 12, borderRadius: 10 }}>{msg}</T>
-    {IS_LOCAL ? null : <><Button title="Enviar pelo WhatsApp" icon="message-circle" onPress={() => whatsapp(msg)} /><Button title="Compartilhar de outra forma" kind="ghost" icon="share-2" onPress={async () => { if (await share(msg)) toast('Mensagem copiada.'); }} /></>}
-    {test ? <Notice tone="main" title="Ambiente de teste"><T>Responda você mesmo, no lugar do vendedor.</T><Button title="Abrir o convite do vendedor" kind="ghost" onPress={() => r.push(`/autorizar?t=${o.sellerToken}`)} /></Notice> : null}</Card>;
+  const { c } = useTheme(), r = useRouter(), { toast, ask } = useUI(), url = inviteUrl(o.sellerToken), tel = o.sellerPhone, mail = o.sellerEmail, [edit, setEdit] = useState(false);
+  const hi = o.sellerName ? `Olá, ${o.sellerName.split(' ')[0]}!` : 'Olá!';
+  const msg = `${hi} Tenho interesse no ${o.model} ${o.year}. Posso levar um avaliador independente? Seria em ${dateBR(o.visitDate)}, ${PERIODS[o.period].toLowerCase()}, em ${o.district}, e dura cerca de 2 horas. Responda por aqui: ${url}`;
+  const other = async () => { if (await share(msg)) toast('Convite copiado. Cole no chat com o vendedor.'); };
+  const go = async (real: () => unknown) => {
+    if (!IS_LOCAL) return void real();
+    if (await ask({ title: 'Ambiente de teste', text: 'Aqui nenhuma mensagem é enviada. Você pode abrir o convite e responder no lugar do vendedor.', ok: 'Abrir como vendedor' })) r.push(`/autorizar?t=${o.sellerToken}`);
+  };
+  return <Card title="Agora: envie o convite ao vendedor"><T>Ele abre o link, vê o horário e autoriza ou recusa, sem instalar o app. Quando responder, avisamos você.</T>
+    {edit ? <SellerForm o={o} done={() => setEdit(false)} /> : <><Row k="Vendedor" v={o.sellerName ?? 'Não informado'} />{tel ? <Row k="WhatsApp" v={maskPhone(tel)} /> : null}{mail ? <Row k="E-mail" v={mail} /> : null}<Link title={tel || mail ? 'Corrigir os dados do vendedor' : 'Adicionar WhatsApp ou e-mail'} onPress={() => setEdit(true)} /></>}
+    <T v="small" color={c.mute} style={{ backgroundColor: c.card2, padding: 12, borderRadius: 10 }}>{msg}</T>
+    {tel ? <Button title="Enviar pelo WhatsApp" icon="message-circle" onPress={() => go(() => whatsapp(msg, `55${tel}`))} /> : null}
+    {mail ? <Button title="Enviar por e-mail" icon="mail" kind={tel ? 'ghost' : 'main'} onPress={() => go(() => email(mail, `Inspeção do seu ${o.model} ${o.year}`, msg))} /> : null}
+    <Button title={tel || mail ? 'Enviar de outra forma' : 'Enviar pelo chat do anúncio'} kind={tel || mail ? 'ghost' : 'main'} icon="share-2" onPress={() => go(other)} />
+    {test && !IS_LOCAL ? <Notice tone="main" title="Ambiente de teste"><T>Responda você mesmo, no lugar do vendedor.</T><Button title="Abrir o convite do vendedor" kind="ghost" onPress={() => r.push(`/autorizar?t=${o.sellerToken}`)} /></Notice> : null}</Card>;
+}
+function SellerForm({ o, done }: { o: BuyerOrder; done(): void }) {
+  const [name, setName] = useState(o.sellerName ?? ''), [tel, setTel] = useState(o.sellerPhone ? maskPhone(o.sellerPhone) : ''), [mail, setMail] = useState(o.sellerEmail ?? ''), save = useAct('orders.change', 'Dados do vendedor salvos.');
+  return <><Field label="Nome do vendedor" value={name} onChangeText={setName} autoComplete="off" /><Field label="WhatsApp do vendedor" value={tel} onChangeText={(v) => setTel(maskPhone(v))} placeholder="(11) 98765-4321" keyboardType="phone-pad" autoComplete="off" /><Field label="E-mail do vendedor (se tiver)" value={mail} onChangeText={setMail} placeholder="nome@exemplo.com" keyboardType="email-address" autoCapitalize="none" autoComplete="off" />
+    <Button title="Salvar" kind="ghost" busy={save.isPending} disabled={name.trim().length < 2} onPress={() => save.mutate({ orderId: o.id, seller: { sellerName: name, sellerPhone: tel || null, sellerEmail: mail.trim() || null } }, { onSuccess: done })} /><Link title="Cancelar" onPress={done} /></>;
 }
 function Pay({ o, test }: { o: BuyerOrder; test: boolean }) {
   const { c } = useTheme(), { toast } = useUI(), [method, setMethod] = useState<'pix' | 'cartao'>('pix'), [ok, setOk] = useState(false), pay = useAct('orders.pay'), sim = useAct('orders.simulatePayment', (x) => (x.status === 'pago' ? 'Pagamento confirmado.' : undefined));

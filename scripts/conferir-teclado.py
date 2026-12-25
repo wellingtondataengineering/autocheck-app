@@ -58,6 +58,7 @@ def entrar(quem):
 def sair(): tocar('Conta'); tocar('Sair'); time.sleep(2)
 def main():
     sh('settings put secure show_ime_with_hard_keyboard 1'); diz(adb('install', '-r', sys.argv[1]).strip())
+    for x in ('CAMERA', 'ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION'): sh('pm grant br.com.autocheck.app android.permission.' + x)
     sh('monkey -p br.com.autocheck.app -c android.intent.category.LAUNCHER 1'); time.sleep(12); foto('abertura')
     tocar('Entrar na minha conta'); tocar('Seu WhatsApp', campo=True); digita('11977'); confere('entrar-whatsapp'); fecha(); voltar()
     entrar('Compradora'); foto('inicio')

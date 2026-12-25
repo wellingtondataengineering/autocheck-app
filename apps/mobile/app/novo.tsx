@@ -43,7 +43,7 @@ export default function NewOrder() {
     if (o) { kv.del(KEY); r.replace(`/pedido?id=${o.id}`); }
   };
   const Edit = ({ to, what }: { to: number; what: string }) => <Link title={`Alterar ${what}`} onPress={() => setStep(to)} />;
-  return <Screen key={step} back={step ? back : '/pedidos'} title="Pedir inspeção" errorTick={tick} footer={away && !step ? <Button title="Entrar na lista de espera" busy={wait.isPending} disabled={f.other.trim().length < 2 || wait.isSuccess} onPress={() => wait.mutate({ phone: me!.phone, city: f.other })} /> :
+  return <Screen key={step} back={step ? back : true} title="Pedir inspeção" errorTick={tick} footer={away && !step ? <Button title="Entrar na lista de espera" busy={wait.isPending} disabled={f.other.trim().length < 2 || wait.isSuccess} onPress={() => wait.mutate({ phone: me!.phone, city: f.other })} /> :
     <>{tried > step && bad ? <T v="small" center color={c.crit}>Falta corrigir {bad} {bad === 1 ? 'campo' : 'campos'}.</T> : null}<Button title={step < 2 ? 'Continuar' : 'Criar pedido'} busy={create.isPending} onPress={() => void next()} /></>}>
     {away && !step ? null : <Progress at={step + 1} of={STEPS.length} title={STEPS[step]!.title} />}
     {step === 0 ? <>

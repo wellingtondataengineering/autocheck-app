@@ -34,9 +34,9 @@ function Routes() {
   }, [state, call]);
   if (state === 'carregando') return null;
   return <>
-    <StatusBar style={dark || (path === '/' && state === 'fora') || state === 'bloqueado' ? 'light' : 'dark'} />
+    <StatusBar style={dark || (path === '/' && state === 'fora') || path === '/inicio' || state === 'bloqueado' ? 'light' : 'dark'} />
     {state === 'bloqueado' && !['/autorizar', '/verificar'].includes(path) ? <LockScreen /> : state === 'fora' && !open ? null :
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>{['avisos', 'ajuda', 'conta'].map((n) => <Stack.Screen key={n} name={n} options={{ animation: 'none' }} />)}</Stack>}
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>{['pedidos', 'avaliador', 'coordenacao', 'avisos', 'ajuda', 'conta'].map((n) => <Stack.Screen key={n} name={n} options={{ animation: 'none' }} />)}</Stack>}
   </>;
 }
 export default function Root() {

@@ -27,14 +27,14 @@ export default function AppraiserHome() {
   if (q.isError) return <Screen nav={<BottomNav />}><Failure error={q.error} retry={q.refetch} /></Screen>;
   if (q.data === undefined) return <Screen nav={<BottomNav />}><Loading /></Screen>;
   if (q.data?.status === 'aprovado') void refreshMe().catch(() => undefined);
-  if (q.data && q.data.status !== 'recusado') return <Screen title="Cadastro em análise" nav={<BottomNav />}><T color={c.mute}>Olá{first(me?.name)}. Assim que a coordenação liberar, os pedidos perto de você aparecem nesta tela.</T><Card title="Seu cadastro"><Timeline steps={[{ title: 'Cadastro enviado', state: 'done' }, { title: 'Conferência dos documentos', note: 'A coordenação confere seus documentos e sua experiência', state: 'now' }, { title: 'Liberado para inspecionar', note: 'Você recebe um aviso aqui no app', state: 'next' }]} /></Card><InspectionSteps /><Link title="Usar como comprador enquanto isso" onPress={leave} /></Screen>;
+  if (q.data && q.data.status !== 'recusado') return <Screen title="Cadastro em análise" nav={<BottomNav />}><T color={c.mute}>Olá{first(me?.name)}. Assim que a coordenação liberar, os pedidos perto de você aparecem nesta tela.</T><Card title="Seu cadastro"><Timeline steps={[{ title: 'Cadastro enviado', state: 'done' }, { title: 'Conferência dos documentos', note: 'A coordenação confere seus documentos e sua experiência', state: 'now' }, { title: 'Liberado para inspecionar', note: 'Você recebe um aviso aqui no app', state: 'next' }]} /></Card><InspectionSteps /><Link title="Voltar ao início" onPress={leave} /></Screen>;
   return <Register note={q.data?.reviewNote ?? null} />;
 }
 type Form = { name: string; experience: string | null; specialty: string | null; area: string; reach: string | null; availability: string[]; equipment: string[]; pixKey: string; independent: boolean; protocol: boolean };
-/** Saída para quem desistiu ou está esperando: volta a usar o app como comprador. */
+/** Saída para quem desistiu ou está esperando. */
 function useBuyerMode() {
   const { setProfile } = useSession(), r = useRouter();
-  return useCallback(() => { setProfile('comprador'); if (r.canDismiss()) r.dismissAll(); r.replace('/pedidos'); }, [setProfile, r]);
+  return useCallback(() => { setProfile('comprador'); r.dismissTo('/inicio'); }, [setProfile, r]);
 }
 const PARTS = [{ title: 'sua experiência', keys: ['name', 'experience', 'specialty', 'docFileIds'] }, { title: 'onde e como você atende', keys: ['area', 'reach', 'availability', 'equipment'] }, { title: 'recebimento e compromisso', keys: ['pixKey', 'independent', 'protocol'] }];
 function Register({ note }: { note: string | null }) {
@@ -65,7 +65,7 @@ function Register({ note }: { note: string | null }) {
       <Group error={er('experience')}><Chips label="Experiência na área automotiva" options={['Até 5 anos', '5 a 10 anos', 'Mais de 10 anos']} value={f.experience} onChange={(v) => set('experience', v)} /></Group>
       <Group error={er('specialty')}><Chips label="Especialidade" options={['Mecânica', 'Elétrica', 'Lataria e pintura', 'Geral']} value={f.specialty} onChange={(v) => set('specialty', v)} /></Group>
       <Group error={er('docFileIds')}><T v="label" color={c.mute}>Documentos</T>{['Documento com foto', 'Comprovante de experiência'].map((l, i) => <Button key={l} kind="ghost" icon={docs[i] ? 'check-circle' : 'upload'} title={docs[i] ? `${l}: pronto` : `Enviar ${l.toLowerCase()}`} onPress={() => pick(i)} />)}</Group>
-      <Link title="Agora não, quero usar como comprador" onPress={leave} /></> : null}
+      <Link title="Agora não, voltar ao início" onPress={leave} /></> : null}
     {step === 1 ? <><Field label="Bairro ou região de base" value={f.area} onChangeText={(v) => set('area', v)} error={er('area')} placeholder="Ex.: Pinheiros" />
       <Group error={er('reach')}><Chips label="Até onde você se desloca" options={['Perto da minha base', 'Na minha zona da cidade', 'Em toda a cidade']} value={f.reach} onChange={(v) => set('reach', v)} /></Group>
       <Group error={er('availability')}><Chips multi label="Disponibilidade" options={['Manhã', 'Tarde', 'Fim de semana']} value={f.availability} onChange={(v) => flip('availability', v)} /></Group>
@@ -76,12 +76,12 @@ function Register({ note }: { note: string | null }) {
   </Screen>;
 }
 function Jobs() {
-  const { me } = useSession(), r = useRouter(), { c } = useTheme(), { ask, toast } = useUI(), a = useOp('appraiser.me'), open = useOp('jobs.open'), mine = useJobs(), [tab, setTab] = useState<'abertas' | 'minhas' | 'ganhos'>('abertas');
+  const r = useRouter(), { c } = useTheme(), { ask, toast } = useUI(), a = useOp('appraiser.me'), open = useOp('jobs.open'), mine = useJobs(), [tab, setTab] = useState<'abertas' | 'minhas' | 'ganhos'>('abertas');
   const accept = useAct('jobs.accept', 'Inspeção aceita. O endereço já está liberado.'), pix = useAct('appraiser.setPix', 'Chave trocada. Os repasses esperam 24 horas, por segurança.');
   const live = (mine.data ?? []).filter((j) => !['repassado', 'estornado', 'cancelado'].includes(j.status));
   const take = async (o: { id: string; model: string; payoutCents: number }) => { if (await ask({ title: `Aceitar ${o.model}?`, text: `Repasse de ${brl(o.payoutCents)}. Ao aceitar, você declara que não tem vínculo com o vendedor nem com o comprador.`, ok: 'Aceitar e declarar' })) accept.mutate({ orderId: o.id, noConflict: true }, { onSuccess: () => r.push(`/inspecao?id=${o.id}`) }); };
   const change = async () => { const k = await ask({ title: 'Trocar chave Pix', text: 'Os próximos repasses esperam 24 horas depois da troca.', ok: 'Trocar', input: { label: 'Nova chave Pix', min: 5 } }); if (!k) return; if (await bio.confirmIdentity('Confirme para trocar a chave Pix')) pix.mutate({ pixKey: k }); else toast('Troca não confirmada.', 'crit'); };
-  return <Screen eyebrow={`Olá${first(me?.name)}`} title="Inspeções" nav={<BottomNav />}><Chips value={tab} onChange={setTab} options={[{ v: 'abertas', label: `Perto de você (${open.data?.length ?? 0})` }, { v: 'minhas', label: `Minhas (${live.length})` }, { v: 'ganhos', label: 'Ganhos' }]} />
+  return <Screen title="Inspeções" nav={<BottomNav />}><Chips value={tab} onChange={setTab} options={[{ v: 'abertas', label: `Por perto (${open.data?.length ?? 0})` }, { v: 'minhas', label: `Minhas (${live.length})` }, { v: 'ganhos', label: 'Ganhos' }]} />
     {tab === 'abertas' ? (open.isError ? <Failure error={open.error} retry={open.refetch} /> : !open.data ? <Loading /> : !open.data.length ? <Empty icon="map-pin" title="Nenhum pedido agora" text={`Novos pedidos aparecem aqui assim que o comprador paga. Você recebe ${brl(PRICE.payout)} por inspeção concluída.`} /> : open.data.map((o) => <Card key={o.id}><View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}><T v="h2" style={{ flex: 1 }}>{o.model} {o.year}</T><T v="h2" color={c.ok}>{brl(o.payoutCents)}</T></View><T color={c.mute}>{o.district} · {o.km.toLocaleString('pt-BR')} km</T><T color={c.mute}>{visitLabel(o.visitDate, o.period)} · cerca de 2 h</T><Button title="Aceitar inspeção" busy={accept.isPending && accept.variables?.orderId === o.id} onPress={() => take(o)} /></Card>)) : null}
     {tab === 'minhas' ? (!mine.data ? (mine.isError ? <Failure error={mine.error} retry={mine.refetch} /> : <Loading />) : !mine.data.length ? <Empty icon="clipboard" title="Nenhuma inspeção ainda" text="Aceite um pedido para começar." /> : mine.data.map((j) => <Card key={j.id} label={`${j.model} ${j.year}, ${STATUS_LABEL[j.status]}`} onPress={() => r.push(`/inspecao?id=${j.id}`)}><StatusTag s={j.status} /><T v="h2">{j.model} {j.year}</T><View style={{ flexDirection: 'row', gap: 6 }}><Icon name="calendar" /><T color={c.mute}>{visitLabel(j.visitDate, j.period)}</T></View></Card>)) : null}
     {tab === 'ganhos' ? (!a.data ? <Loading /> : <><Card><T v="label" color={c.mute}>Recebido neste mês</T><T v="big" color={c.ok}>{brl(a.data.monthCents)}</T><Row k="A receber" v={brl(a.data.heldCents)} /><Row k="Inspeções concluídas" v={String(a.data.jobsDone)} /></Card><Card title="Chave Pix"><T v="strong">{a.data.pixKey}</T><Button title="Trocar chave" kind="ghost" busy={pix.isPending} onPress={change} /></Card></>) : null}

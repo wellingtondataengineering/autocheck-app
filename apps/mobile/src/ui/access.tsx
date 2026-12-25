@@ -25,7 +25,7 @@ export function Access({ mode, role = 'comprador' }: { mode: 'cadastro' | 'entra
   // Só na memória: quem volta para a tela inicial não digita tudo de novo.
   useEffect(() => { if (state === 'fora') memo.set('acesso', { name, phone } satisfies Typed); }, [name, phone, state]);
   useEffect(() => { if (wait <= 0) return; const t = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(t); }, [wait]);
-  useEffect(() => { if (state === 'dentro') r.replace('/'); }, [state, r]);
+  useEffect(() => { if (state !== 'dentro') return; if (r.canDismiss()) r.dismissAll(); r.replace('/inicio'); }, [state, r]);
 
   const creating = mode === 'cadastro' || step === 'semconta';
   const ph = phoneRule.safeParse(phone), form = signup.safeParse({ name, terms });

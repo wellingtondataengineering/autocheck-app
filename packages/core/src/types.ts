@@ -1,7 +1,7 @@
 import type { GroupKey, ItemStatus, OrderStatus, Period, Verdict } from './rules';
 
 export type Role = 'comprador' | 'avaliador' | 'coordenacao';
-export interface User { id: string; phone: string; name: string | null; roles: Role[]; termsAt: string | null; termsVersion: string | null; createdAt: string; deletedAt: string | null }
+export interface User { id: string; phone: string; name: string | null; photoFileId?: string | null; roles: Role[]; termsAt: string | null; termsVersion: string | null; createdAt: string; deletedAt: string | null }
 export interface Otp { id: string; codeHash: string; expiresAt: string; attempts: number; lastSentAt: string; sentCount: number; firstSentAt: string }
 export interface Session {
   id: string; userId: string; device: string; accessHash: string; accessExpiresAt: string; refreshHash: string;
@@ -28,7 +28,7 @@ export type Account = 'provedor' | 'garantia' | 'repasse_avaliador' | 'receita_a
 export interface LedgerEntry { id: string; orderId: string; txnId: string; account: Account; amountCents: number; description: string; createdAt: string }
 export interface Item { id: string; orderId: string; groupKey: GroupKey; status: ItemStatus; note: string; updatedAt: string }
 export interface FileRow {
-  id: string; ownerId: string; orderId: string | null; kind: 'inspecao' | 'documento'; groupKey: GroupKey | null; sha256: string; mime: string;
+  id: string; ownerId: string; orderId: string | null; kind: 'inspecao' | 'documento' | 'perfil'; groupKey: GroupKey | null; sha256: string; mime: string;
   size: number; takenAt: string; lat: number | null; lng: number | null; createdAt: string;
 }
 export interface ReportItem { groupKey: GroupKey; status: ItemStatus; note: string; fileIds: string[] }

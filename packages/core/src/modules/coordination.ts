@@ -30,7 +30,7 @@ export const coordination = {
     const paid = all.filter((o) => o.paidAt), done = all.filter((o) => o.status === 'repassado');
     const stuck = (await c.tx.find('outbox', { processedAt: null })).filter((x) => x.attempts >= 5).length;
     return {
-      appraisers: (await c.tx.find('appraisers', { status: 'pendente' }, { orderBy: 'createdAt' })).map(({ pixKey: _p, ...a }) => a),
+      appraisers: await Promise.all((await c.tx.find('appraisers', { status: 'pendente' }, { orderBy: 'createdAt' })).map(async ({ pixKey: _p, ...a }) => ({ ...a, photoFileId: (await c.tx.get('users', a.id))?.photoFileId ?? null }))),
       reviews: all.filter((o) => o.status === 'em_revisao').map((o) => o.id),
       disputes: all.filter((o) => o.status === 'contestado').map((o) => o.id),
       orders: all.slice(0, 200).map(({ id, code, model, year, district, status, visitDate, period, priceCents, submittedAt }) => ({ id, code, model, year, district, status, visitDate, period, priceCents, submittedAt })),

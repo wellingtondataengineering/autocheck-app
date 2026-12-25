@@ -50,7 +50,7 @@ export const itemInput = z.object({
   orderId: id, groupKey: z.enum(GROUP_KEYS), status: z.enum(['ok', 'warn', 'crit', 'nv']), note: z.string().trim().max(600).default(''),
 });
 export const fileInput = z.object({
-  id, orderId: id.nullable().default(null), kind: z.enum(['inspecao', 'documento']), groupKey: z.enum(GROUP_KEYS).nullable().default(null),
+  id, orderId: id.nullable().default(null), kind: z.enum(['inspecao', 'documento', 'perfil']), groupKey: z.enum(GROUP_KEYS).nullable().default(null),
   sha256: z.string().regex(/^[0-9a-f]{64}$/), mime: z.enum(['image/jpeg', 'image/png', 'image/webp'], { error: 'Envie uma imagem JPG, PNG ou WebP.' }),
   takenAt: isoDate, lat: z.number().min(-90).max(90).nullable().default(null), lng: z.number().min(-180).max(180).nullable().default(null),
   base64: z.string().min(20).max(4_000_000, 'Imagem grande demais.').regex(/^[A-Za-z0-9+/]+=*$/, 'Imagem inválida.'),

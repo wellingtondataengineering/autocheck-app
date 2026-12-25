@@ -35,7 +35,7 @@ export async function buyerView(c: Ctx, o: Order) {
   const [dispute] = await c.tx.find('disputes', { orderId: o.id });
   return {
     ...o, canCancel: canCancelFree(o, c.at),
-    appraiser: a && { name: a.name, experience: a.experience, specialty: a.specialty, phone: ['aceito', 'em_inspecao'].includes(o.status) ? au?.phone ?? null : null },
+    appraiser: a && { name: a.name, photoFileId: au?.photoFileId ?? null, experience: a.experience, specialty: a.specialty, phone: ['aceito', 'em_inspecao'].includes(o.status) ? au?.phone ?? null : null },
     payment: pay ? { method: pay.method, status: pay.status, pixCode: pay.pixCode, checkoutUrl: pay.checkoutUrl, amountCents: pay.amountCents } : null,
     dispute: dispute ?? null,
     report: await reportFor(c, o),

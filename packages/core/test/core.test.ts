@@ -38,6 +38,19 @@ describe('acesso', () => {
     const b = await w.core.call('auth.verifyCode', null, { phone, code: again.testCode, signup: { name: 'Outro Nome', terms: true } });
     expect(b).toMatchObject({ isNew: false, me: { id: a.me.id, name: 'Ana Lima' } });
   });
+  it('foto do perfil: troca apaga a antiga, some com a conta e só quem precisa vê', async () => {
+    const w = setup(), bu = await w.login('11977770001'), ot = await w.login('11977770002'), { ev, co } = await approved(w), a = pic({ kind: 'perfil' }), b = pic({ kind: 'perfil' });
+    const send = async (t: string, f: any) => { await w.core.call('files.upload', t, f); return w.core.call('me.setPhoto', t, { fileId: f.id }); }, see = (t: string, id: string) => w.core.call('files.get', t, { fileId: id });
+    expect((await send(ev, a)).photoFileId).toBe(a.id); expect((await send(ev, b)).photoFileId).toBe(b.id); expect(w.mem.has(a.id)).toBe(false);
+    await expect(w.core.call('me.setPhoto', bu, { fileId: b.id })).rejects.toThrow('Foto');
+    await expect(see(bu, b.id)).rejects.toThrow('Foto');
+    const o = await paid(w, bu); await w.core.call('jobs.accept', ev, { orderId: o.id, noConflict: true });
+    expect((await w.core.call('orders.get', bu, { orderId: o.id })).appraiser!.photoFileId).toBe(b.id);
+    await see(bu, b.id); await see(co, b.id); await expect(see(ot, b.id)).rejects.toThrow('Foto');
+    const mine = pic({ kind: 'perfil' }); await send(bu, mine); await expect(see(ev, mine.id)).rejects.toThrow('Foto');
+    const last = pic({ kind: 'perfil' }); await send(ot, last); await w.core.call('me.delete', ot); expect(w.mem.has(last.id)).toBe(false);
+    expect((await w.core.call('me.setPhoto', bu, { fileId: null })).photoFileId).toBeNull(); expect(w.mem.has(mine.id)).toBe(false);
+  });
   it('fora do ambiente de teste não revela o código nem simula pagamento', async () => {
     const w = setup({ testMode: false });
     expect((await w.core.call('auth.requestCode', null, { phone: '11977770001' })).testCode).toBeNull();
@@ -183,7 +196,7 @@ describe('permissões', () => {
 
 function valid(n: string, orderId: string, fileId: string): unknown {
   const m: Record<string, object> = {
-    'auth.setLock': { lock: null }, 'me.rename': { name: 'Ana Lima' }, 'orders.create': car, 'appraiser.setPix': { pixKey: 'abcde@x' }, 'files.upload': pic({ kind: 'documento' }), 'files.get': { fileId }, 'files.remove': { orderId, fileId },
+    'auth.setLock': { lock: null }, 'me.rename': { name: 'Ana Lima' }, 'orders.create': car, 'appraiser.setPix': { pixKey: 'abcde@x' }, 'files.upload': pic({ kind: 'documento' }), 'files.get': { fileId }, 'me.setPhoto': { fileId: null }, 'files.remove': { orderId, fileId },
     'coord.decideAppraiser': { userId: orderId, approve: true }, 'coord.resolve': { orderId, keepReport: true, note: 'motivo bem descrito' }, 'coord.review': { orderId, approve: true }, 'coord.refund': { orderId, reason: 'motivo bem descrito' },
     'orders.pay': { orderId, method: 'pix', policy: true }, 'orders.simulatePayment': { orderId, approve: true }, 'orders.dispute': { orderId, reason: 'motivo bem descrito aqui' }, 'orders.feedback': { orderId, understood: 'Tudo', decision: 'Compraria', again: 'Sim', price: 'Justo' },
     'jobs.accept': { orderId, noConflict: true }, 'jobs.noAccess': { orderId, reason: 'portão fechado' }, 'jobs.saveItem': { orderId, groupKey: 'motor', status: 'ok' }, 'jobs.submit': { orderId, ...final },

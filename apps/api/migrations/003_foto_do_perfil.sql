@@ -1,0 +1,1 @@
+ALTER TABLE users ADD COLUMN photo_file_id uuid REFERENCES files ON DELETE SET NULL;

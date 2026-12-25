@@ -22,6 +22,8 @@ const editing = async (c: Actor, orderId: string) => {
 
 export async function canSeeFile(c: Actor, f: FileRow): Promise<boolean> {
   if (f.ownerId === c.user.id || c.user.roles.includes('coordenacao')) return true;
+  // O comprador vê o rosto do avaliador que vai até o carro. A foto do comprador não é mostrada a ninguém além da coordenação.
+  if (f.kind === 'perfil') return (await c.tx.find('orders', { buyerId: c.user.id, appraiserId: f.ownerId }, { limit: 1 })).length > 0;
   if (!f.orderId || f.kind !== 'inspecao') return false;
   const o = await c.tx.get('orders', f.orderId);
   return !!o && o.buyerId === c.user.id && !!o.deliveredAt;
@@ -56,8 +58,8 @@ export const inspections = {
       await editing(c, f.orderId);
       if ((await c.tx.find('files', { orderId: f.orderId, groupKey: f.groupKey })).length >= 8) throw conflict('Limite de 8 fotos por item.');
     } else {
-      f.orderId = null; f.groupKey = null;
-      if ((await c.tx.find('files', { ownerId: c.user.id, kind: 'documento' })).length >= 20) throw conflict('Limite de documentos enviados.');
+      f.orderId = null; f.groupKey = null; if (f.kind === 'perfil') f.lat = f.lng = null;
+      if ((await c.tx.find('files', { ownerId: c.user.id, kind: f.kind })).length >= 20) throw conflict(f.kind === 'perfil' ? 'Limite de fotos enviadas.' : 'Limite de documentos enviados.');
     }
     await c.blobs.put(f.id, base64, f.mime);
     await c.tx.insert('files', { ...f, ownerId: c.user.id, size: bytes.length, createdAt: c.iso });

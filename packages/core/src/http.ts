@@ -4,7 +4,7 @@ export const ROUTES: Record<OpName, `${'GET' | 'POST' | 'PUT' | 'DELETE'} ${stri
   'auth.requestCode': 'POST /v1/auth/code', 'auth.verifyCode': 'POST /v1/auth/verify', 'auth.refresh': 'POST /v1/auth/refresh',
   'auth.setLock': 'PUT /v1/auth/lock', 'auth.logout': 'POST /v1/auth/logout',
   'me.get': 'GET /v1/me', 'me.rename': 'PUT /v1/me', 'me.delete': 'DELETE /v1/me',
-  'notifications.list': 'GET /v1/me/notifications', 'notifications.read': 'POST /v1/me/notifications/read', 'app.info': 'GET /v1/info', 'waitlist.join': 'POST /v1/waitlist',
+  'me.setPhoto': 'PUT /v1/me/photo', 'notifications.list': 'GET /v1/me/notifications', 'notifications.read': 'POST /v1/me/notifications/read', 'app.info': 'GET /v1/info', 'waitlist.join': 'POST /v1/waitlist',
   'orders.create': 'POST /v1/orders', 'orders.list': 'GET /v1/orders', 'orders.get': 'GET /v1/orders/:orderId', 'orders.change': 'PUT /v1/orders/:orderId',
   'orders.cancel': 'POST /v1/orders/:orderId/cancel', 'orders.pay': 'POST /v1/orders/:orderId/payment', 'orders.simulatePayment': 'POST /v1/orders/:orderId/payment/simulate',
   'orders.acceptReport': 'POST /v1/orders/:orderId/accept-report', 'orders.dispute': 'POST /v1/orders/:orderId/dispute', 'orders.feedback': 'POST /v1/orders/:orderId/feedback',

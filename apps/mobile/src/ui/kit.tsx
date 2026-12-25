@@ -12,7 +12,7 @@ import { F, useTheme } from './theme';
 export type IconName = ComponentProps<typeof Feather>['name'];
 export const Icon = ({ name, size = 18, color }: { name: IconName; size?: number; color?: string }) => { const { c } = useTheme(); return <Feather name={name} size={size} color={color ?? c.mute} aria-hidden importantForAccessibility="no" />; };
 export const Mark = ({ size = 24, light }: { size?: number; light?: boolean }) => { const { c } = useTheme(); return (
-  <Svg width={size} height={size} viewBox="0 0 24 24"><Path d="M12 2l8 3v6c0 5-3.4 9.3-8 11-4.6-1.7-8-6-8-11V5z" fill={light ? '#fff' : c.main} /><Path d="M8 12.2l2.8 2.8L16.5 9" fill="none" stroke={light ? c.main : '#fff'} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" /></Svg>); };
+  <Svg width={size} height={size} viewBox="0 0 24 24"><Path d="M12 2l8 3v6c0 5-3.4 9.3-8 11-4.6-1.7-8-6-8-11V5z" fill={light ? '#fff' : c.main} /><Path d="M8 12.2l2.8 2.8L16.5 9" fill="none" stroke={light ? c.hero : c.onMain} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" /></Svg>); };
 
 /** Carro no mesmo traço dos outros ícones. */
 export const CarIcon = ({ size = 22, color }: { size?: number; color?: string }) => { const { c } = useTheme(), k = color ?? c.main; return (
@@ -24,13 +24,13 @@ export function IconTile({ icon, tone = 'main', size = 46 }: { icon: IconName | 
 /** Fundo em degradê com formas suaves. */
 function Gradient() {
   const { c } = useTheme(), id = `g${useId().replace(/\W/g, '')}`;
-  return <View aria-hidden pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}><Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none"><Defs><LinearGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={c.main} /><Stop offset="1" stopColor={c.main2} /></LinearGradient></Defs><Rect width="100" height="100" fill={`url(#${id})`} /></Svg>
+  return <View aria-hidden pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}><Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none"><Defs><LinearGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={c.hero} /><Stop offset="1" stopColor={c.hero2} /></LinearGradient></Defs><Rect width="100" height="100" fill={`url(#${id})`} /></Svg>
     <View style={{ position: 'absolute', right: -70, top: 50, width: 220, height: 220, borderRadius: 110, backgroundColor: 'rgba(255,255,255,.07)' }} /><View style={{ position: 'absolute', left: -60, bottom: -70, width: 180, height: 180, borderRadius: 90, backgroundColor: 'rgba(255,255,255,.06)' }} /></View>;
 }
 /** Carro com selo de conferido. */
 export const CarArt = ({ width = 200 }: { width?: number }) => { const { c } = useTheme(); return (
   <Svg width={width} height={width * 0.4} viewBox="0 0 220 88" aria-hidden><Rect x={26} y={78} width={168} height={6} rx={3} fill="rgba(0,0,0,.18)" />
-    <Path d="M14 58c0-12 8-16 26-18l22-18c6-5 14-7 24-7h42c10 0 17 3 24 9l18 15c20 2 34 6 36 17v6c0 4-3 6-7 6H21c-4 0-7-3-7-6z" fill="#fff" /><Path d="M68 39l15-13c2-2 5-3 8-3h14v16zM111 23h16c6 0 10 2 14 5l13 11h-43z" fill={c.main2} opacity={0.85} /><Path d="M14 53h13v6H14zM195 51h11v6h-9z" fill="#ffc94d" />
+    <Path d="M14 58c0-12 8-16 26-18l22-18c6-5 14-7 24-7h42c10 0 17 3 24 9l18 15c20 2 34 6 36 17v6c0 4-3 6-7 6H21c-4 0-7-3-7-6z" fill="#fff" /><Path d="M68 39l15-13c2-2 5-3 8-3h14v16zM111 23h16c6 0 10 2 14 5l13 11h-43z" fill={c.hero2} opacity={0.85} /><Path d="M14 53h13v6H14zM195 51h11v6h-9z" fill="#ffc94d" />
     <Circle cx={56} cy={68} r={13} fill="#0b1531" /><Circle cx={56} cy={68} r={5} fill="#fff" /><Circle cx={166} cy={68} r={13} fill="#0b1531" /><Circle cx={166} cy={68} r={5} fill="#fff" />
     <Circle cx={186} cy={20} r={17} fill="#1fa65a" stroke="#fff" strokeWidth={3} /><Path d="M178.5 20.5l5.5 5.5 10-11" fill="none" stroke="#fff" strokeWidth={3.6} strokeLinecap="round" strokeLinejoin="round" /></Svg>); };
 
@@ -164,7 +164,7 @@ export function Screen({ children, title, eyebrow, back, right, footer, wide, he
   const path = usePathname(), own = useRef(path);
   useEffect(() => { if (Platform.OS === 'web' && path === own.current) document.title = title ? `${title} · AutoCheck` : 'AutoCheck'; }, [title, path]);
   return (
-    <View style={{ flex: 1, backgroundColor: c.bg }}>{hero ? <SafeAreaView edges={['top']} style={{ backgroundColor: c.main }} /> : null}<SafeAreaView edges={hero ? ['left', 'right', 'bottom'] : undefined} style={{ flex: 1 }}>
+    <View style={{ flex: 1, backgroundColor: c.bg }}>{hero ? <SafeAreaView edges={['top']} style={{ backgroundColor: c.hero }} /> : null}<SafeAreaView edges={hero ? ['left', 'right', 'bottom'] : undefined} style={{ flex: 1 }}>
       <View style={{ flex: 1, paddingBottom: kb.height }}>
         {hero ? null : <View style={[box, { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 66, paddingHorizontal: 18, paddingVertical: 10 }]}>
           {back ? <IconButton icon="chevron-left" label="Voltar" onPress={() => (typeof back === 'function' ? back() : typeof back === 'string' ? r.dismissTo(back as never) : r.canGoBack() ? r.back() : r.replace('/'))} /> : null}
@@ -172,7 +172,7 @@ export function Screen({ children, title, eyebrow, back, right, footer, wide, he
           {right}
         </View>}
         <View ref={area} collapsable={false} style={{ flex: 1 }}><ScrollView ref={scroll} style={{ flex: 1 }} scrollEventThrottle={16} onScroll={(e) => { offset.current = e.nativeEvent.contentOffset.y; }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1 }}>
-          {hero ? <View style={{ backgroundColor: c.main, borderBottomLeftRadius: 32, borderBottomRightRadius: 32, overflow: 'hidden' }}><Gradient /><View style={[box, { padding: 22, paddingBottom: overlap ? 66 : 30 }]}>{hero}</View></View> : null}
+          {hero ? <View style={{ backgroundColor: c.hero, borderBottomLeftRadius: 32, borderBottomRightRadius: 32, overflow: 'hidden' }}><Gradient /><View style={[box, { padding: 22, paddingBottom: overlap ? 66 : 30 }]}>{hero}</View></View> : null}
           <View ref={inner} collapsable={false} style={[box, { padding: 18, paddingTop: hero ? 22 : 6, paddingBottom: 36, gap: 16 }, overlap ? { marginTop: -62 } : null]}>
           {eyebrow || title ? <View style={{ gap: 4 }}>{eyebrow ? <T v="label" color={c.main}>{eyebrow}</T> : null}{title ? <T v="h1">{title}</T> : null}</View> : null}
           <Typing.Provider value={typing}><Anchors.Provider value={anchors}>{children}</Anchors.Provider></Typing.Provider>

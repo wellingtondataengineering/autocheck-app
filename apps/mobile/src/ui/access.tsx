@@ -3,13 +3,15 @@ import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { IS_LOCAL, raw } from '../lib/gateway';
+import type { Shot } from '../lib/photo';
 import { useStepBack } from '../lib/back';
 import { memo } from '../lib/memo';
 import { useSession, type Profile } from '../lib/session';
 import { Button, Card, Check, Chips, Field, Link, Notice, Screen, T, useUI } from './kit';
+import { PhotoPicker } from './avatar';
 import { useTheme } from './theme';
 
-type Typed = { name: string; phone: string };
+type Typed = { name: string; phone: string; face?: Shot | null };
 type Step = 'dados' | 'codigo' | 'semconta';
 const TEXT: Record<'comprador' | 'avaliador', [string, string]> = {
   comprador: ['Conta de comprador', 'Leva menos de 1 minuto. Você confirma o número com um código, sem senha.'],
@@ -18,12 +20,12 @@ const TEXT: Record<'comprador' | 'avaliador', [string, string]> = {
 
 /** Cadastro e entrada usam os mesmos passos: dados, código e, se o número não tiver conta, a oferta de criar uma. */
 export function Access({ mode, role = 'comprador' }: { mode: 'cadastro' | 'entrar'; role?: 'comprador' | 'avaliador' }) {
-  const { signIn, state } = useSession(), { c } = useTheme(), { toast } = useUI(), r = useRouter();
+  const { signIn, setPhoto, state } = useSession(), { c } = useTheme(), { toast } = useUI(), r = useRouter();
   const [step, setStep] = useState<Step>('dados'), [as, setAs] = useState<'comprador' | 'avaliador'>(role);
-  const [name, setName] = useState(() => (memo.get('acesso') as Typed | undefined)?.name ?? ''), [phone, setPhone] = useState(() => (memo.get('acesso') as Typed | undefined)?.phone ?? ''), [terms, setTerms] = useState(false), [code, setCode] = useState('');
+  const [name, setName] = useState(() => (memo.get('acesso') as Typed | undefined)?.name ?? ''), [phone, setPhone] = useState(() => (memo.get('acesso') as Typed | undefined)?.phone ?? ''), [face, setFace] = useState<Shot | null>(() => (memo.get('acesso') as Typed | undefined)?.face ?? null), [terms, setTerms] = useState(false), [code, setCode] = useState('');
   const [test, setTest] = useState<string | null>(null), [err, setErr] = useState(''), [show, setShow] = useState(false), [busy, setBusy] = useState(false), [wait, setWait] = useState(0), [examples, setExamples] = useState(false), [asked, setAsked] = useState('');
   // Só na memória: quem volta para a tela inicial não digita tudo de novo.
-  useEffect(() => { if (state === 'fora') memo.set('acesso', { name, phone } satisfies Typed); }, [name, phone, state]);
+  useEffect(() => { if (state === 'fora') memo.set('acesso', { name, phone, face } satisfies Typed); }, [name, phone, face, state]);
   useEffect(() => { if (wait <= 0) return; const t = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(t); }, [wait]);
   useEffect(() => { if (state !== 'dentro') return; if (r.canDismiss()) r.dismissAll(); r.replace('/inicio'); }, [state, r]);
 
@@ -41,6 +43,7 @@ export function Access({ mode, role = 'comprador' }: { mode: 'cadastro' | 'entra
     try {
       const had = await signIn(phone, v, creating ? { signup: { name, terms: true }, profile: as } : {});
       if (creating) toast(had ? 'Este número já tinha conta. Entramos nela.' : 'Conta criada.');
+      if (creating && !had && face) await setPhoto(face).catch(() => toast('Sua conta foi criada, mas a foto não foi enviada. Tente de novo em Conta.', 'crit'));
     } catch (e) {
       if (e instanceof AppError && e.code === 'sem_conta') { setShow(false); setStep('semconta'); return; }
       if (step === 'semconta') { setCode(''); setStep('codigo'); }
@@ -56,6 +59,7 @@ export function Access({ mode, role = 'comprador' }: { mode: 'cadastro' | 'entra
   });
 
   const person = <>
+    <PhotoPicker shot={face} name={name} hint={(step === 'semconta' ? as : role) === 'avaliador' ? 'Opcional. O comprador vê quem vai até o carro.' : 'Opcional. Você pode colocar depois.'} onPick={setFace} onRemove={() => setFace(null)} />
     <Field label="Nome e sobrenome" value={name} onChangeText={setName} autoComplete="name" autoCapitalize="words" error={issue('name')} />
   </>;
   const consent = <View style={{ gap: 6 }}>

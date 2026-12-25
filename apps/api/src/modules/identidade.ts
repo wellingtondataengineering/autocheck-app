@@ -13,6 +13,7 @@ export class IdentityController {
   @Post('auth/logout') @HttpCode(200) authLogout(@Req() r: Request) { return this.core.call('auth.logout', bearer(r), inputOf(r)); }
   @Get('me') @HttpCode(200) meGet(@Req() r: Request) { return this.core.call('me.get', bearer(r), inputOf(r)); }
   @Put('me') @HttpCode(200) meRename(@Req() r: Request) { return this.core.call('me.rename', bearer(r), inputOf(r)); }
+  @Put('me/photo') @HttpCode(200) meSetPhoto(@Req() r: Request) { return this.core.call('me.setPhoto', bearer(r), inputOf(r)); }
   @Delete('me') @HttpCode(200) meDelete(@Req() r: Request) { return this.core.call('me.delete', bearer(r), inputOf(r)); }
   @Get('me/notifications') @HttpCode(200) notificationsList(@Req() r: Request) { return this.core.call('notifications.list', bearer(r), inputOf(r)); }
   @Post('me/notifications/read') @HttpCode(200) notificationsRead(@Req() r: Request) { return this.core.call('notifications.read', bearer(r), inputOf(r)); }

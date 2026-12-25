@@ -6,6 +6,7 @@ import * as bio from './biometrics';
 import { OfflineError, raw } from './gateway';
 import { clearDrafts } from './draft';
 import { memo } from './memo';
+import type { Shot } from './photo';
 import { kv, withLock } from './storage';
 
 export type Profile = 'comprador' | 'avaliador' | 'coordenacao';
@@ -16,7 +17,7 @@ interface Ctx {
   call<K extends OpName>(name: K, input?: OpInput<K>): Promise<OpOutput<K>>;
   /** Responde se o número já tinha conta. */
   signIn(phone: string, code: string, o?: SignInOptions): Promise<boolean>; signOut(everywhere?: boolean): Promise<void>; forget(keepWork?: boolean): Promise<void>;
-  unlock(): Promise<void>; setLock(on: boolean): Promise<void>; setProfile(p: Profile): void; refreshMe(): Promise<void>;
+  unlock(): Promise<void>; setLock(on: boolean): Promise<void>; setProfile(p: Profile): void; refreshMe(): Promise<void>; /** Troca a foto do perfil; `null` remove. */ setPhoto(s: Shot | null): Promise<void>;
 }
 const C = createContext<Ctx>(null as unknown as Ctx);
 export const useSession = () => useContext(C);
@@ -65,6 +66,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const refreshMe = useCallback(async () => { const m = await call('me.get'); if (cur.current) await save({ ...cur.current, me: m }); }, [call, save]);
 
+  const setPhoto = useCallback(async (s: Shot | null) => {
+    if (s) await call('files.upload', { ...s, kind: 'perfil', mime: 'image/jpeg' });
+    const m = await call('me.setPhoto', { fileId: s?.id ?? null }); if (cur.current) await save({ ...cur.current, me: m });
+  }, [call, save]);
+
   const unlock = useCallback(async () => {
     const k = await bio.readKey();
     if (!k) { await forget(true); throw new AppError('biometria_mudou', 'A biometria do aparelho mudou. Entre com um novo código.'); }
@@ -90,7 +96,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<Ctx>(() => ({
-    state, me, profile, call, unlock, forget, refreshMe,
+    state, me, profile, call, unlock, forget, refreshMe, setPhoto,
     signIn: async (phone, code, o = {}) => { const r = await raw('auth.verifyCode', null, { phone, code, device, signup: o.signup }); qc.clear();
       // Outra pessoa neste aparelho: abre no perfil dela, não no de quem usou antes.
       const p = o.profile ?? (kv.get('dono') === r.me.id ? null : r.me.roles.includes('coordenacao') ? 'coordenacao' : r.me.appraiserStatus ? 'avaliador' : 'comprador');
@@ -104,6 +110,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       await save({ ...cur.current!, me: { ...cur.current!.me, locked: on } });
     },
     setProfile: (p) => { kv.set('perfil', p); setProfileState(p); },
-  }), [state, me, profile, call, unlock, forget, refreshMe, save, qc]);
+  }), [state, me, profile, call, unlock, forget, refreshMe, setPhoto, save, qc]);
   return <C.Provider value={value}>{children}</C.Provider>;
 }

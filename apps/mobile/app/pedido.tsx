@@ -5,7 +5,8 @@ import { useState } from 'react';
 import { IS_LOCAL } from '../src/lib/gateway';
 import { useAct, useOp } from '../src/lib/hooks';
 import { inviteUrl, share, whatsapp } from '../src/lib/links';
-import { Linking } from 'react-native';
+import { Linking, View } from 'react-native';
+import { Avatar } from '../src/ui/avatar';
 import { Bullet, Button, Card, Check, Chips, Failure, Loading, Notice, Row, Screen, StatusTag, T, Timeline, useUI } from '../src/ui/kit';
 import { useTheme } from '../src/ui/theme';
 import { TestNext } from '../src/ui/test-next';
@@ -32,7 +33,7 @@ function Body({ o, test }: { o: BuyerOrder; test: boolean }) {
     {o.status === 'contestado' ? <Notice tone="warn" title="Contestação em análise">O repasse ao avaliador está retido até a decisão da coordenação.</Notice> : null}
     {['pago', 'aceito', 'em_inspecao'].includes(o.status) ? <TestNext as="avaliador" orderId={o.id} to={o.status === 'pago' ? '/avaliador' : `/inspecao?id=${o.id}`} /> : null}
     {['em_revisao', 'contestado'].includes(o.status) ? <TestNext as="coordenacao" orderId={o.id} to={`/caso?id=${o.id}`} /> : null}
-    {o.appraiser && !closed ? <Card title="Seu avaliador"><T v="h2">{o.appraiser.name}</T><T color={c.mute}>{o.appraiser.specialty} · {o.appraiser.experience.toLowerCase()} de experiência</T>{o.appraiser.phone ? <Button kind="ghost" icon="phone" title={maskPhone(o.appraiser.phone)} onPress={() => Linking.openURL(`tel:+55${o.appraiser!.phone}`)} /> : null}</Card> : null}
+    {o.appraiser && !closed ? <Card title="Seu avaliador"><View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}><Avatar id={o.appraiser.photoFileId} name={o.appraiser.name} /><View style={{ flex: 1 }}><T v="h2">{o.appraiser.name}</T><T color={c.mute}>{o.appraiser.specialty} · {o.appraiser.experience.toLowerCase()} de experiência</T></View></View>{o.appraiser.phone ? <Button kind="ghost" icon="phone" title={maskPhone(o.appraiser.phone)} onPress={() => Linking.openURL(`tel:+55${o.appraiser!.phone}`)} /> : null}</Card> : null}
     {!closed ? <Card title="Andamento"><Timeline steps={[
       { title: 'Vendedor autoriza a visita', state: step(0) }, { title: 'Pagamento protegido', note: HOLD, state: step(1) }, { title: 'Avaliador confirmado', state: step(2) },
       { title: 'Visita', note: visitLabel(o.visitDate, o.period), state: step(3) }, { title: 'Inspeção no carro', state: step(4) }, { title: 'Revisão da coordenação', state: step(5) }, { title: 'Laudo entregue', state: delivered ? 'done' : 'next' }]} /></Card> : null}
